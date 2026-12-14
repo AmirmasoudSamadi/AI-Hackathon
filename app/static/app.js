@@ -191,9 +191,19 @@ function showResults(body) {
   const pqrButton = document.getElementById("dl-pqr");
   pdbButton.disabled = !body.structure;
   pqrButton.disabled = !body.pqr;
-  document.getElementById("downloads-note").textContent = body.structure
-    ? `${body.forceField} charges and radii, hydrogens placed at pH ${body.ph}.`
-    : "No structure was written; see the message above.";
+  const note = document.getElementById("downloads-note");
+  if (!body.structure) {
+    note.textContent = "No structure was written; see the message above.";
+  } else if (body.droppedLigands && body.droppedLigands.length) {
+    // The PDB keeps them, the PQR doesn't: say so rather than let it pass.
+    note.textContent =
+      `${body.forceField} charges and radii, hydrogens placed at pH ${body.ph}. ` +
+      `The PQR has protein only: ${body.droppedLigands.join(", ")} need a MOL2 to parametrize.`;
+    note.classList.add("warn");
+  } else {
+    note.textContent = `${body.forceField} charges and radii, hydrogens placed at pH ${body.ph}.`;
+    note.classList.remove("warn");
+  }
 
   const borderline = body.groups.filter((g) => g.borderline);
   resultsSummary.textContent =

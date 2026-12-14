@@ -22,6 +22,20 @@ FORCE_FIELDS = {
 }
 
 
+WATER = {"HOH", "WAT"}
+
+
+def ligand_names(text):
+    """Non-water HETATM residue names in a PDB or PQR."""
+    names = set()
+    for line in text.splitlines():
+        if line.startswith(("ATOM", "HETATM")):
+            resn = line[17:20].strip()
+            if resn and resn not in WATER:
+                names.add(resn)
+    return names
+
+
 def strip_hetatm(pdb_text):
     keep = [ln for ln in pdb_text.splitlines() if not ln.startswith(("HETATM", "ANISOU"))]
     return "\n".join(keep) + "\n"
@@ -118,11 +132,17 @@ def main():
         structure = None
         pqr_text = None
         warning = None
+        dropped = []
         try:
             structure, pqr_text = run_pdb2pqr(pdb_path, work, ph, force_field, keep_protons)
         except Exception as err:
             # The pKa values are still worth returning without the structure.
             warning = str(err)
+
+        if pqr_text:
+            # PDB2PQR has no parameters for ligands without a MOL2, so they fall
+            # out of the PQR even though they survive in the PDB. Say which.
+            dropped = sorted(ligand_names(pdb_text) - ligand_names(pqr_text))
 
     json.dump({
         "ph": ph,
@@ -130,6 +150,7 @@ def main():
         "groups": groups,
         "structure": structure,
         "pqr": pqr_text,
+        "droppedLigands": dropped,
         "warning": warning,
     }, sys.stdout)
 
