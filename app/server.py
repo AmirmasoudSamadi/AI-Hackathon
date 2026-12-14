@@ -19,6 +19,8 @@ import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import ligand_api
+
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 PORT = int(os.environ.get("PORT", "8000"))
 PDB_ID = re.compile(r"^[0-9][A-Za-z0-9]{3}$")
@@ -125,12 +127,32 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/api/structure/"):
             return self.structure(self.path.rsplit("/", 1)[-1])
+        if self.path == "/api/ligands":
+            return self.send_json(200, ligand_api.catalog())
         return super().do_GET()
 
     def do_POST(self):
         if self.path == "/api/protonate":
             return self.protonation()
+        if self.path == "/api/ligands":
+            return self.ligand()
         return self.send_json(404, {"error": f"No route {self.path}"})
+
+    def ligand(self):
+        if self.headers.get_content_type() != "application/json":
+            return self.send_json(415, {"error": "Use application/json for ligand requests."})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 8192:
+                return self.send_json(400, {"error": "Invalid ligand request size."})
+            payload = json.loads(self.rfile.read(length))
+            return self.send_json(200, ligand_api.run(payload))
+        except (TypeError, ValueError) as error:
+            return self.send_json(400, {"error": str(error)})
+        except subprocess.TimeoutExpired:
+            return self.send_json(504, {"error": "The ligand tool timed out."})
+        except RuntimeError as error:
+            return self.send_json(503, {"error": str(error)})
 
     def protonation(self):
         length = int(self.headers.get("Content-Length") or 0)

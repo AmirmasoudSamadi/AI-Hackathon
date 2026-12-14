@@ -1,0 +1,42 @@
+molecule	sdf_idx	input_atom_idx	element	H_on_atom_in_input	group	common_label	qupkake_pka_type	charge_transition	transition	predicted_micro_pKa
+2-nitroimidazole	2	2	O	0	nitro oxygen		basic	0 -> +1	neutral -> cation (gains H)	2.960
+2-nitroimidazole	4	4	N	0	nitroimidazole ring N		basic	0 -> +1	neutral -> cation (gains H)	2.919
+2-nitroimidazole	7	7	N	1	nitroimidazole ring N (N-H)		basic	0 -> +1	neutral -> cation (gains H)	2.667
+2-nitroimidazole	7	7	N	1	nitroimidazole ring N (N-H)		acidic	0 -> -1	neutral -> anion (loses H)	6.755
+L1	8	8	N	0	6-ring N (pyrimidine-type)		basic	0 -> +1	neutral -> cation (gains H)	5.292
+L1	12	12	N	0	6-ring N (pyrimidine-type)		basic	0 -> +1	neutral -> cation (gains H)	5.133
+L1	15	15	N	0	5-ring N (purine N7/N9-type)		basic	0 -> +1	neutral -> cation (gains H)	5.111
+L1	22	22	N	0	azole N-N (pyrazole-type)		basic	0 -> +1	neutral -> cation (gains H)	4.100
+L1	5	5	O	1	hydroxyl / ether oxygen		acidic	0 -> -1	neutral -> anion (loses H)	10.421
+L1	6	6	N	1	exocyclic N-H (arylamino linker)		acidic	0 -> -1	neutral -> anion (loses H)	10.273
+L1	18	18	N	1	exocyclic N-H (arylamino linker)		acidic	0 -> -1	neutral -> anion (loses H)	10.086
+L2	8	8	N	0	6-ring N (pyrimidine-type)		basic	0 -> +1	neutral -> cation (gains H)	4.361
+L2	11	11	N	0	5-ring N (purine N7/N9-type)		basic	0 -> +1	neutral -> cation (gains H)	3.745
+L2	15	15	N	0	6-ring N (pyrimidine-type)		basic	0 -> +1	neutral -> cation (gains H)	3.475
+L2	17	17	N	1	exocyclic N-H (arylamino linker)		basic	0 -> +1	neutral -> cation (gains H)	4.407
+L2	21	21	N	0	azole N-N (pyrazole-type)		basic	0 -> +1	neutral -> cation (gains H)	2.687
+L2	5	5	O	1	hydroxyl / ether oxygen		acidic	0 -> -1	neutral -> anion (loses H)	10.153
+L2	6	6	N	1	exocyclic N-H (arylamino linker)		acidic	0 -> -1	neutral -> anion (loses H)	9.898
+L2	17	17	N	1	exocyclic N-H (arylamino linker)		acidic	0 -> -1	neutral -> anion (loses H)	7.723
+L3-A	8	8	N	0	6-ring N (pyrimidine-type)		basic	0 -> +1	neutral -> cation (gains H)	4.807
+L3-A	12	12	N	0	6-ring N (pyrimidine-type)		basic	0 -> +1	neutral -> cation (gains H)	4.830
+L3-A	15	15	N	0	5-ring N (purine N7/N9-type)		basic	0 -> +1	neutral -> cation (gains H)	4.934
+L3-A	31	31	N	0	sulfonyl-imidazole ring N (no H)	N31 (next to C-H)	basic	0 -> +1	neutral -> cation (gains H)	4.662
+L3-A	5	5	O	1	hydroxyl / ether oxygen		acidic	0 -> -1	neutral -> anion (loses H)	8.985
+L3-A	6	6	N	1	exocyclic N-H (arylamino linker)		acidic	0 -> -1	neutral -> anion (loses H)	8.645
+L3-A	18	18	N	1	exocyclic N-H (arylamino linker)		acidic	0 -> -1	neutral -> anion (loses H)	8.811
+L3-A	28	28	N	1	sulfonyl-imidazole ring N (N-H)	N28 (N-H, symmetry equivalent ring N positions)	acidic	0 -> -1	neutral -> anion (loses H)	6.791
+L4-A	8	8	N	0	6-ring N (pyrimidine-type)		basic	0 -> +1	neutral -> cation (gains H)	4.889
+L4-A	12	12	N	0	6-ring N (pyrimidine-type)		basic	0 -> +1	neutral -> cation (gains H)	4.938
+L4-A	15	15	N	0	5-ring N (purine N7/N9-type)		basic	0 -> +1	neutral -> cation (gains H)	4.976
+L4-A	28	28	N	1	sulfonyl-imidazole ring N (N-H)	N28 (next to C-methyl)	basic	0 -> +1	neutral -> cation (gains H)	4.208
+L4-A	31	31	N	0	sulfonyl-imidazole ring N (no H)	N31 (next to C-H)	basic	0 -> +1	neutral -> cation (gains H)	4.580
+L4-A	18	18	N	1	exocyclic N-H (arylamino linker)		acidic	0 -> -1	neutral -> anion (loses H)	8.368
+L4-A	28	28	N	1	sulfonyl-imidazole ring N (N-H)	N28 (next to C-methyl)	acidic	0 -> -1	neutral -> anion (loses H)	7.659
+L4-B	5	5	N	0	6-ring N (pyrimidine-type)		basic	0 -> +1	neutral -> cation (gains H)	4.862
+L4-B	16	16	N	0	sulfonyl-imidazole ring N (no H)	N28 (next to C-methyl)	basic	0 -> +1	neutral -> cation (gains H)	4.813
+L4-B	23	23	N	0	5-ring N (purine N7/N9-type)		basic	0 -> +1	neutral -> cation (gains H)	4.960
+L4-B	29	29	N	0	6-ring N (pyrimidine-type)		basic	0 -> +1	neutral -> cation (gains H)	4.871
+L4-B	3	3	N	1	exocyclic N-H (arylamino linker)		acidic	0 -> -1	neutral -> anion (loses H)	8.658
+L4-B	7	7	N	1	exocyclic N-H (arylamino linker)		acidic	0 -> -1	neutral -> anion (loses H)	8.737
+L4-B	20	20	N	1	sulfonyl-imidazole ring N (N-H)	N31 (next to C-H)	acidic	0 -> -1	neutral -> anion (loses H)	7.395
