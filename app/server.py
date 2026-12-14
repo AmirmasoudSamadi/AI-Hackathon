@@ -14,6 +14,7 @@ import re
 import shutil
 import ssl
 import subprocess
+import sys
 import urllib.error
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -55,17 +56,163 @@ def protonate(request):
     structure = load_structure(request["id"])
     if structure["format"] != "pdb":
         raise RuntimeError(f"{structure['id']} has no PDB file; PROPKA needs one.")
-    request = dict(request, pdb=structure["data"])
+    result = run_worker(pka_python(), WORKER, dict(request, pdb=structure["data"]))
+    result["id"] = structure["id"]
+    return result
 
+
+def run_worker(python, script, request, env=None, timeout=300):
+    """Run a JSON-in/JSON-out worker script. Raises RuntimeError with its last error line."""
     run = subprocess.run(
-        [pka_python(), "-I", str(WORKER)],
-        input=json.dumps(request), capture_output=True, text=True, timeout=300,
+        [python, "-I", str(script)],
+        input=json.dumps(request), capture_output=True, text=True, timeout=timeout,
+        env=env,
     )
     if run.returncode != 0:
         tail = (run.stderr or "").strip().splitlines()
         raise RuntimeError(tail[-1] if tail else f"the worker exited {run.returncode}")
-    result = json.loads(run.stdout)
+    return json.loads(run.stdout)
+
+
+# --- Sidechains & loops (stage 2) -------------------------------------------
+# Each engine lives in its own conda env; override with OE_PYTHON / PM3_PYTHON.
+
+SIDECHAIN_WORKER = Path(__file__).resolve().parent / "sidechains.py"
+
+
+def env_python(variable, env_name):
+    chosen = os.environ.get(variable)
+    if chosen:
+        return chosen
+    for root in ("miniforge3", "miniconda3", "anaconda3"):
+        path = Path.home() / root / "envs" / env_name / "bin/python"
+        if path.exists():
+            return str(path)
+    return None
+
+
+def oe_license(path=None):
+    """The OpenEye license file: the one the user pointed to, else OE_LICENSE, else ~/oe_license.txt."""
+    for candidate in (path, os.environ.get("OE_LICENSE"), str(Path.home() / "oe_license.txt")):
+        if candidate and Path(candidate).expanduser().is_file():
+            return str(Path(candidate).expanduser())
+    return None
+
+
+def pick_folder(prompt):
+    """Open the OS's own folder picker on this machine; the chosen path, or None if cancelled.
+
+    A web page can't see real paths on disk, but this server runs locally, so it
+    can show the native dialog itself.
+    """
+    if sys.platform == "darwin":
+        script = f'POSIX path of (choose folder with prompt "{prompt}")'
+        run = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)
+        if run.returncode != 0:
+            if "-128" in run.stderr:  # the user pressed Cancel
+                return None
+            raise RuntimeError(run.stderr.strip() or "the folder picker failed")
+        return run.stdout.strip().rstrip("/") or "/"
+    zenity = shutil.which("zenity")
+    if zenity:
+        run = subprocess.run([zenity, "--file-selection", "--directory", f"--title={prompt}"],
+                             capture_output=True, text=True, timeout=600)
+        return run.stdout.strip() or None
+    raise LookupError("No folder picker on this system: type the path instead.")
+
+
+def scan_openeye_folder(folder, max_depth=3, max_entries=20000):
+    """Look in a folder (and a few levels below) for an OpenEye license and a Spruce loop database."""
+    found = {"license": None, "loopDb": None}
+    root = Path(folder)
+    seen = 0
+    for path, dirs, files in os.walk(root):
+        depth = len(Path(path).relative_to(root).parts)
+        dirs[:] = [d for d in sorted(dirs) if not d.startswith(".")] if depth < max_depth else []
+        for name in sorted(files):
+            lower = name.lower()
+            if not found["license"] and lower.endswith(".txt") and "license" in lower:
+                found["license"] = str(Path(path) / name)
+            if not found["loopDb"] and lower.endswith(".loop_db"):
+                found["loopDb"] = str(Path(path) / name)
+        seen += len(files) + len(dirs)
+        if all(found.values()) or seen > max_entries:
+            break
+    return found
+
+
+def engines():
+    return {
+        "spruce": {"installed": bool(env_python("OE_PYTHON", "oe")), "license": oe_license()},
+        "promod3": {"installed": bool(env_python("PM3_PYTHON", "pm3"))},
+        # Grafting needs only numpy (the protonation env has it) and the network.
+        "alphafold": {"installed": True},
+    }
+
+
+def alphafold_models(pdb_id):
+    """{chain: {"pdb": AlphaFold DB model}} via the PDBe SIFTS chain -> UniProt mapping."""
+    mapping = json.loads(fetch(f"https://www.ebi.ac.uk/pdbe/api/mappings/uniprot/{pdb_id.lower()}"))
+    best = {}  # chain -> (covered length, accession); fusions map one chain to several
+    for accession, info in mapping.get(pdb_id.lower(), {}).get("UniProt", {}).items():
+        for m in info.get("mappings", []):
+            length = m["unp_end"] - m["unp_start"]
+            if length > best.get(m["chain_id"], (0, None))[0]:
+                best[m["chain_id"]] = (length, accession)
+    models, cache = {}, {}
+    for chain, (_, accession) in best.items():
+        if accession not in cache:
+            try:
+                entry = json.loads(fetch(f"https://alphafold.ebi.ac.uk/api/prediction/{accession}"))[0]
+                cache[accession] = fetch(entry["pdbUrl"], timeout=60)
+            except Exception:
+                cache[accession] = None  # no prediction for this protein
+        if cache[accession]:
+            models[chain] = {"pdb": cache[accession]}
+    return models
+
+
+def build_sidechains(request):
+    engine = request.get("engine", "spruce")
+    structure = load_structure(request["id"])
+    if structure["format"] != "pdb":
+        raise RuntimeError(f"{structure['id']} has no PDB file; this stage needs one.")
+    job = {"engine": engine, "pdb": structure["data"], "loops": bool(request.get("loops", True))}
+    env = None
+
+    if engine == "spruce":
+        python = env_python("OE_PYTHON", "oe")
+        if not python:
+            raise LookupError("OpenEye Toolkits aren't installed (no 'oe' conda env).")
+        license_path = oe_license(request.get("licensePath"))
+        if not license_path:
+            raise LookupError("No OpenEye license file found. Point to oe_license.txt under Spruce options.")
+        env = dict(os.environ, OE_LICENSE=license_path)
+        job["loopDb"] = request.get("loopDb") or ""
+    elif engine == "promod3":
+        python = env_python("PM3_PYTHON", "pm3")
+        if not python:
+            raise LookupError("ProMod3 isn't installed. Run: conda create -n pm3 -c conda-forge -c bioconda promod3")
+    elif engine == "alphafold":
+        python = pka_python()
+        job["alphafold"] = alphafold_models(structure["id"])
+        if not job["alphafold"]:
+            raise LookupError(f"No AlphaFold DB model found for the proteins in {structure['id']}.")
+    else:
+        raise LookupError(f"Unknown engine {engine}")
+
+    result = run_worker(python, SIDECHAIN_WORKER, job, env=env, timeout=600)
     result["id"] = structure["id"]
+
+    # Hydrogens: re-run stage 1 on the completed model with the same settings,
+    # so states and the pKa table reflect the residues that were just built.
+    settings = request.get("protonation") or {}
+    try:
+        protonated = run_worker(pka_python(), WORKER, dict(settings, pdb=result["structure"]))
+        protonated["id"] = structure["id"]
+        result["protonation"] = protonated
+    except Exception as err:
+        result["notes"].append(f"Couldn't re-protonate the rebuilt model ({err}); it has no hydrogens.")
     return result
 
 
@@ -127,6 +274,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/api/structure/"):
             return self.structure(self.path.rsplit("/", 1)[-1])
+        if self.path == "/api/engines":
+            return self.send_json(200, engines())
         if self.path == "/api/ligands":
             return self.send_json(200, ligand_api.catalog())
         return super().do_GET()
@@ -134,9 +283,48 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/api/protonate":
             return self.protonation()
+        if self.path == "/api/sidechains":
+            return self.sidechains()
+        if self.path == "/api/pick-folder":
+            return self.pick_openeye_folder()
         if self.path == "/api/ligands":
             return self.ligand()
         return self.send_json(404, {"error": f"No route {self.path}"})
+
+    def pick_openeye_folder(self):
+        # JSON only: other sites can't send that cross-origin without a
+        # preflight this server never answers, so they can't pop the dialog.
+        if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+            return self.send_json(415, {"error": "Send JSON"})
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        try:
+            folder = pick_folder("Choose the folder with your OpenEye license (and Spruce loop database)")
+        except LookupError as err:
+            return self.send_json(501, {"error": str(err)})
+        except Exception as err:
+            return self.send_json(500, {"error": f"Folder picker failed: {err}"})
+        if folder is None:
+            return self.send_json(200, {"cancelled": True})
+        return self.send_json(200, {"folder": folder, **scan_openeye_folder(folder)})
+
+    def sidechains(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_BODY:
+            return self.send_json(413, {"error": "Request too large"})
+        try:
+            request = json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            return self.send_json(400, {"error": "Body is not JSON"})
+        if not PDB_ID.match(str(request.get("id", ""))):
+            return self.send_json(400, {"error": "Load a structure first"})
+        try:
+            return self.send_json(200, build_sidechains(request))
+        except LookupError as err:
+            return self.send_json(501, {"error": str(err)})
+        except subprocess.TimeoutExpired:
+            return self.send_json(504, {"error": "Rebuilding timed out after 10 minutes"})
+        except Exception as err:
+            return self.send_json(500, {"error": f"Rebuilding failed: {err}"})
 
     def ligand(self):
         if self.headers.get_content_type() != "application/json":
