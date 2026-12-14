@@ -12,6 +12,8 @@ function setStatus(text, isError = false) {
 }
 
 let currentId = null;
+// What the next stage runs on: the deposited file until a stage rewrites it.
+let working = null;
 
 let model = null;
 // Hydrogens are only worth drawing once a structure has been protonated.
@@ -84,7 +86,9 @@ async function load(pdbId) {
     if (!resp.ok) throw new Error(body.error || `HTTP ${resp.status}`);
     show(body);
     currentId = body.id;
+    working = body.format === "pdb" ? body.data : null;
     if (typeof refreshRunButton === "function") refreshRunButton();
+    if (typeof refreshCleanupButton === "function") refreshCleanupButton();
     if (typeof resetStages === "function") resetStages();
     setStatus(body.title ? `${body.id}: ${body.title}` : body.id);
     history.replaceState(null, "", `?id=${body.id}${location.hash}`);
@@ -208,6 +212,9 @@ function refreshRunButton() {
   if (!currentId) {
     runButton.disabled = true;
     runNote.textContent = "Load a structure first.";
+  } else if (!stageCard("cleanup").hasAttribute("data-done")) {
+    runButton.disabled = true;
+    runNote.textContent = "Resolve conformers first.";
   } else if (engine !== "propka") {
     runButton.disabled = true;
     runNote.textContent = "Only PROPKA is wired up so far.";
@@ -290,10 +297,16 @@ async function runProtonation() {
     const resp = await fetch("/api/protonate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: currentId, ...protonationSettings() }),
+      body: JSON.stringify({ id: currentId, pdb: working, ...protonationSettings() }),
     });
     const body = await resp.json();
-    if (!resp.ok) throw new Error(body.error || `HTTP ${resp.status}`);
+    showCommand("prot-command", body.command);
+    if (!resp.ok) {
+      showFailure("prot-error", body.detail);
+      throw new Error(body.error || `HTTP ${resp.status}`);
+    }
+    // PDB2PQR can fail while PROPKA still returns pKa values; show what it said.
+    showFailure("prot-error", body.warningDetail, Boolean(body.warningDetail));
     showResults(body);
     if (body.structure) {
       // The prepared structure has hydrogens; the deposited one usually doesn't.
@@ -554,7 +567,14 @@ function completeStage(id, statusText) {
     next.open = true;
     next.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
+  refreshStageButtons();
+}
+
+// Each stage's button depends on the ones before it, so refresh them together.
+function refreshStageButtons() {
   if (typeof refreshScButton === "function") refreshScButton();
+  if (typeof refreshRunButton === "function") refreshRunButton();
+  if (typeof refreshCleanupButton === "function") refreshCleanupButton();
 }
 
 function resetStages() {
@@ -565,6 +585,9 @@ function resetStages() {
     card.open = i === 0;
   });
   document.getElementById("sc-results").hidden = true;
+  document.getElementById("cleanup-results").hidden = true;
+  document.getElementById("results").hidden = true;
+  refreshStageButtons();
 }
 
 // --- Stage 2: sidechains & missing segments ----------------------------------
@@ -592,11 +615,11 @@ function refreshScButton() {
   }
   const info = engineInfo && engineInfo[engine];
   let problem = null;
-  if (!currentId || !stageCard("protonation").hasAttribute("data-done")) problem = "Finish protonation first.";
+  if (!currentId || !stageCard("cleanup").hasAttribute("data-done")) problem = "Resolve conformers first.";
   else if (info && !info.installed) problem = `${ENGINE_NAMES[engine]} isn't installed on the server.`;
   else if (engine === "spruce" && !licenseInput.value.trim()) problem = "Locate your OpenEye license file first.";
   scButton.disabled = Boolean(problem);
-  scNote.textContent = problem || `Runs ${ENGINE_NAMES[engine]} on ${currentId}, then protonation again with stage 1's settings.`;
+  scNote.textContent = problem || `Runs ${ENGINE_NAMES[engine]} on the cleaned ${currentId}.`;
 }
 
 function describeLicense() {
@@ -736,18 +759,20 @@ async function runSidechains() {
         loops: scLoops.checked,
         licensePath: licenseInput.value.trim(),
         loopDb: loopDbInput.value.trim(),
-        protonation: protonationSettings(),
+        pdb: working,
       }),
     });
     const body = await resp.json();
-    if (!resp.ok) throw new Error(body.error || `HTTP ${resp.status}`);
-    const counts = showRebuilt(body);
-    if (body.protonation && body.protonation.structure) {
-      showResults(body.protonation); // pKa table and downloads for the rebuilt model
-      show({ data: body.protonation.structure, format: "pdb" });
-    } else {
-      show({ data: body.structure, format: "pdb" });
+    showCommand("sc-command", body.command);
+    if (!resp.ok) {
+      showFailure("sc-error", body.detail);
+      throw new Error(body.error || `HTTP ${resp.status}`);
     }
+    // Spruce can finish and still have complained; show whatever it said.
+    showFailure("sc-error", body.engineOutput, false);
+    const counts = showRebuilt(body);
+    working = body.structure;
+    show({ data: body.structure, format: "pdb" });
     setStatus(`${body.id}: rebuilt with ${ENGINE_NAMES[engine]}` +
       (counts.loops ? `, ${counts.residues} residues added` : ""));
     completeStage("sidechains", `${ENGINE_NAMES[engine]} · ${counts.loops} segments`);
@@ -761,7 +786,7 @@ async function runSidechains() {
 scButton.addEventListener("click", runSidechains);
 document.getElementById("dl-sc-pdb").addEventListener("click", () => {
   if (!rebuilt) return;
-  const text = (rebuilt.protonation && rebuilt.protonation.structure) || rebuilt.structure;
+  const text = rebuilt.structure;
   download(text, `${rebuilt.id}_rebuilt.pdb`);
 });
 
@@ -772,4 +797,137 @@ document.getElementById("show-hydrogens").addEventListener("change", (event) => 
   showHydrogens = event.target.checked;
   if (selected) focusResidue(selected.chain, selected.resi);
   else paint(null);
+});
+
+// --- First-run tool setup ----------------------------------------------------
+// On its first start the server installs its own tools (app/runtime.py). Say
+// so under the status line until they're ready, instead of failing silently.
+
+(function watchTools() {
+  const note = document.createElement("p");
+  note.id = "tools-note";
+  note.className = "warn";
+  note.hidden = true;
+  statusLine.after(note);
+
+  async function check() {
+    let tools;
+    try {
+      tools = await (await fetch("/api/runtime")).json();
+    } catch {
+      return; // server down: load() already says so
+    }
+    if (tools.ready) {
+      note.hidden = true;
+      return;
+    }
+    note.hidden = false;
+    note.textContent = tools.error
+      ? `Tool setup failed: ${tools.error}. Restart the server to retry.`
+      : `Installing the app's tools (first run only, ${Math.floor(tools.elapsed / 60)} min so far). ` +
+        "Loading and viewing work now; the prep stages will once this finishes.";
+    if (!tools.error) setTimeout(check, 10000);
+  }
+  check();
+})();
+
+// --- Showing what an engine ran, and what it said when it failed ----------
+
+function showCommand(id, command) {
+  const box = document.getElementById(id);
+  box.querySelector("pre").textContent = command || "";
+  box.hidden = !command;
+}
+
+function showFailure(id, detail, failed = true) {
+  const box = document.getElementById(id);
+  // Engines explain themselves over many lines; keep all of it, open by
+  // default when the run failed, since that's when you want to read it.
+  box.querySelector("pre").textContent = detail || "";
+  box.hidden = !detail;
+  box.open = Boolean(detail) && failed;
+  box.classList.toggle("failure", failed);
+  box.querySelector("summary").textContent = failed ? "Engine output (failed)" : "Engine output";
+}
+
+// --- Stage 1: ALTLOCs & cleanup ---------------------------------------------
+// One conformer per residue, before anything is built or protonated.
+
+const cleanupButton = document.getElementById("run-cleanup");
+const cleanupNote = document.getElementById("cleanup-note");
+const cleanupResults = document.getElementById("cleanup-results");
+const altlocBody = document.querySelector("#altloc-table tbody");
+
+function refreshCleanupButton() {
+  cleanupButton.disabled = !currentId;
+  cleanupNote.textContent = currentId
+    ? `Picks one conformer per residue in ${currentId}.`
+    : "Load a structure first.";
+}
+
+function showCleanup(body) {
+  const report = body.report;
+  const parts = [];
+  parts.push(report.residues
+    ? `${report.residues} residues had alternate conformers`
+    : "No alternate conformers in this entry");
+  if (report.droppedAltloc) parts.push(`${report.droppedAltloc} atoms dropped`);
+  if (report.droppedZeroOccupancy) parts.push(`${report.droppedZeroOccupancy} zero-occupancy atoms removed`);
+  if (report.close.length) parts.push(`${report.close.length} near ties worth checking`);
+  document.getElementById("cleanup-summary").textContent = parts.join(" · ") + ".";
+
+  altlocBody.replaceChildren();
+  for (const decision of report.decisions) {
+    const row = altlocBody.insertRow();
+    row.className = decision.close ? "borderline" : "";
+    row.tabIndex = 0;
+    row.addEventListener("click", () => focusResidue(decision.chain, decision.resi));
+    row.insertCell().textContent = `${decision.resi} ${decision.chain}`;
+    row.insertCell().textContent = decision.chose;
+    row.insertCell().textContent = decision.over.join(", ");
+    row.insertCell().textContent = decision.occupancy.toFixed(2);
+  }
+  cleanupResults.hidden = false;
+}
+
+async function runCleanup() {
+  cleanupButton.disabled = true;
+  setStatus(`Resolving conformers in ${currentId}…`);
+  try {
+    const resp = await fetch("/api/cleanup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: currentId,
+        altloc: document.querySelector('input[name="altloc"]:checked').value,
+        dropZeroOccupancy: document.getElementById("drop-zero-occ").checked,
+      }),
+    });
+    const body = await resp.json();
+    showCommand("cleanup-command", body.command);
+    if (!resp.ok) {
+      showFailure("cleanup-error", body.detail);
+      throw new Error(body.error || `HTTP ${resp.status}`);
+    }
+    showFailure("cleanup-error", "");
+    showCleanup(body);
+    working = body.structure;
+    show({ data: body.structure, format: "pdb" });
+    const kept = body.report.residues;
+    setStatus(`${body.id}: ${kept ? `${kept} conformers resolved` : "no alternate conformers"}`);
+    completeStage("cleanup", kept ? `${kept} residues` : "nothing to do");
+  } catch (err) {
+    setStatus(err.message, true);
+  } finally {
+    refreshCleanupButton();
+  }
+}
+
+cleanupButton.addEventListener("click", runCleanup);
+refreshCleanupButton();
+
+// --- Stage 3: clashes (not built yet) ------------------------------------------
+// Until clash fixing exists, let the user skip it and go on to protonation.
+document.getElementById("skip-clashes").addEventListener("click", () => {
+  completeStage("clashes", "skipped");
 });

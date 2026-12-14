@@ -217,3 +217,21 @@ legend { padding: 0 4px; font-size: 13px; font-weight: 600; color: #59636e; }
 .pick-row .hint { margin: 0; }
 button.secondary { flex: none; color: #1f2328; background: #f6f8fa; border: 1px solid #d0d7de; }
 button.secondary:hover { background: #eaeef2; }
+
+.command, .failure { margin-top: 12px; font-size: 12px; }
+.command summary, .failure summary { cursor: pointer; color: #59636e; font-size: 13px; }
+.failure summary { color: #cf222e; }
+.command pre, .failure pre {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  max-height: 260px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: #f6f7f9;
+  border: 1px solid #d8dee4;
+  border-radius: 6px;
+}
+.failure pre { background: #fff5f5; border-color: #ffc1c0; }

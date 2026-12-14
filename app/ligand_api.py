@@ -14,6 +14,10 @@ ROOT = APP.parent
 def python_for(env, override):
     if os.environ.get(override):
         return os.environ[override]
+    if env == "cdk2-prep":
+        # RDKit and Dimorphite-DL come with the app's own environment.
+        import runtime
+        return runtime.require()
     prefixes = [Path(sys.prefix).parent]
     if os.environ.get("CONDA_EXE"):
         prefixes.insert(0, Path(os.environ["CONDA_EXE"]).resolve().parent.parent / "envs")
@@ -22,8 +26,6 @@ def python_for(env, override):
         candidate = base / env / "bin/python"
         if candidate.is_file():
             return str(candidate)
-    if env == "cdk2-prep":
-        return shutil.which("python3") or sys.executable
     raise RuntimeError(f"Set {override} to the Python executable in {env}.")
 
 

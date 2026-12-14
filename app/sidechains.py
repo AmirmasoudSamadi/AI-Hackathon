@@ -120,7 +120,11 @@ def run_spruce(request, missing, notes):
     if not oechem.OEChemIsLicensed() or not oespruce.OESpruceIsLicensed():
         raise RuntimeError("The OpenEye license doesn't cover Spruce, or the license file wasn't found.")
 
-    oechem.OEThrow.SetLevel(oechem.OEErrorLevel_Error)
+    # Spruce explains itself through OEThrow, which otherwise goes to stderr and
+    # is lost on a successful exit. Capture it so the page can show the lot.
+    captured = oechem.oeosstream()
+    oechem.OEThrow.SetOutputStream(captured)
+    oechem.OEThrow.SetLevel(oechem.OEErrorLevel_Warning)
     ifs = oechem.oemolistream()
     ifs.SetFormat(oechem.OEFormat_PDB)
     ifs.SetFlavor(oechem.OEFormat_PDB, oechem.OEIFlavor_PDB_Default | oechem.OEIFlavor_PDB_DATA)
@@ -130,7 +134,7 @@ def run_spruce(request, missing, notes):
         raise RuntimeError("Spruce couldn't read the structure.")
 
     if not oespruce.OEBuildSidechains(mol):
-        notes.append("Spruce reported a problem building some sidechains.")
+        notes.append("Spruce reported a problem building some sidechains; see the engine output.")
 
     if request.get("loops") and missing["gaps"]:
         loop_db = request.get("loopDb") or ""
@@ -148,6 +152,7 @@ def run_spruce(request, missing, notes):
     ofs.SetFormat(oechem.OEFormat_PDB)
     ofs.openstring()
     oechem.OEWriteMolecule(ofs, mol)
+    request["engineOutput"] = captured.str().decode("utf-8", "replace")
     return ofs.GetString().decode("utf-8")
 
 
@@ -350,6 +355,37 @@ def run_alphafold(request, missing, notes):
 ENGINES = {"spruce": run_spruce, "promod3": run_promod3, "alphafold": run_alphafold}
 
 
+def describe_commands(request, missing):
+    """What this stage runs, for the page to show.
+
+    None of these engines is driven through a command line: Spruce and ProMod3
+    are Python toolkits, and the AlphaFold graft is our own code. So this is the
+    equivalent API call, not a command you could paste into a shell.
+    """
+    engine = request.get("engine")
+    loops = request.get("loops") and missing["gaps"]
+    if engine == "spruce":
+        lines = ["# OpenEye ships Spruce as a toolkit, not a CLI; this is what runs:",
+                 "from openeye import oechem, oespruce",
+                 "oespruce.OEBuildSidechains(mol)"]
+        if loops:
+            db = request.get("loopDb") or "<loop database>"
+            lines += ["opts = oespruce.OELoopBuilderOptions()",
+                      f"opts.SetLoopDBFilename({db!r})",
+                      "oespruce.OEBuildLoops(mol, oespruce.OESidechainBuilderOptions(), opts)"]
+        return "\n".join(lines)
+    if engine == "promod3":
+        lines = ["# ProMod3 is a Python library; this is what runs:",
+                 "from promod3 import modelling"]
+        lines += (["modelling.BuildFromRawModel(modelling.BuildRawModel(alignments))"] if loops
+                  else ["modelling.ReconstructSidechains(ent, keep_sidechains=True)"])
+        return "\n".join(lines)
+    if engine == "alphafold":
+        return ("# No engine: missing segments are copied from the AlphaFold DB model\n"
+                "# fetched from https://alphafold.ebi.ac.uk/api/prediction/<accession>")
+    return ""
+
+
 def main():
     request = json.load(sys.stdin)
     engine = ENGINES.get(request.get("engine"))
@@ -360,17 +396,38 @@ def main():
     notes = []
     structure = engine(request, missing, notes)
 
+    # Which sidechains actually came out complete. REMARK 470 says what the
+    # deposited file was missing; claiming all of those as rebuilt would be a
+    # lie whenever the engine gives up on one, so check the atoms are there.
+    rebuilt_atoms = {}
+    for a in atom_records(structure):
+        if not a["het"]:
+            rebuilt_atoms.setdefault((a["chain"], a["resi"]), set()).add(a["name"])
+    done_sidechains, failed_sidechains = [], []
+    for p_res in missing["partial"]:
+        have = rebuilt_atoms.get((p_res["chain"], p_res["resi"]), set())
+        label = f"{p_res['resn']} {p_res['resi']} {p_res['chain']}"
+        gone = [name for name in p_res["atoms"] if name not in have]
+        (failed_sidechains if gone else done_sidechains).append(label)
+    if failed_sidechains:
+        notes.append(f"{len(failed_sidechains)} sidechains are still incomplete: "
+                     + ", ".join(failed_sidechains[:8])
+                     + (" …" if len(failed_sidechains) > 8 else ""))
+
     after = residue_keys(structure)
     built_gaps = [g for g in missing["gaps"]
                   if all((g["chain"], r, "") in after for r in range(g["from"], g["to"] + 1))]
     json.dump({
+        "command": describe_commands(request, missing),
         "structure": structure,
         "missing": {"gaps": len(missing["gaps"]),
                     "gapResidues": sum(len(g["residues"]) for g in missing["gaps"]),
                     "partial": len(missing["partial"])},
         "built": {"loops": [{"chain": g["chain"], "from": g["from"], "to": g["to"]} for g in built_gaps],
-                  "sidechains": [f"{p['resn']} {p['resi']} {p['chain']}" for p in missing["partial"]]},
+                  "sidechains": done_sidechains,
+                  "failedSidechains": failed_sidechains},
         "notes": notes,
+        "engineOutput": request.get("engineOutput", ""),
     }, sys.stdout)
 
 
