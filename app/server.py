@@ -11,6 +11,7 @@ system setup...) in load_structure() or in new /api/ routes.
 import json
 import os
 import re
+import shutil
 import ssl
 import subprocess
 import urllib.error
@@ -21,6 +22,49 @@ from pathlib import Path
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 PORT = int(os.environ.get("PORT", "8000"))
 PDB_ID = re.compile(r"^[0-9][A-Za-z0-9]{3}$")
+WORKER = Path(__file__).resolve().parent / "protonate.py"
+MAX_BODY = 4 * 1024 * 1024
+
+
+def pka_python():
+    """The interpreter that has propka and pdb2pqr installed.
+
+    They don't run on every Python (propka 3.5.1 breaks on 3.14), so this looks
+    for one that does instead of using the server's own. Set PKA_PYTHON to point
+    it somewhere else.
+    """
+    chosen = os.environ.get("PKA_PYTHON")
+    if chosen:
+        return chosen
+    candidates = [Path.home() / "miniforge3/envs/pka/bin/python",
+                  Path.home() / "miniconda3/envs/pka/bin/python"]
+    for path in candidates:
+        if path.exists():
+            return str(path)
+    return shutil.which("python3") or "python3"
+
+
+def protonate(request):
+    """Run the protonation worker. Raises LookupError/RuntimeError with a message."""
+    engine = request.get("engine", "propka")
+    if engine != "propka":
+        raise LookupError(f"The {engine} engine isn't wired up yet.")
+
+    structure = load_structure(request["id"])
+    if structure["format"] != "pdb":
+        raise RuntimeError(f"{structure['id']} has no PDB file; PROPKA needs one.")
+    request = dict(request, pdb=structure["data"])
+
+    run = subprocess.run(
+        [pka_python(), "-I", str(WORKER)],
+        input=json.dumps(request), capture_output=True, text=True, timeout=300,
+    )
+    if run.returncode != 0:
+        tail = (run.stderr or "").strip().splitlines()
+        raise RuntimeError(tail[-1] if tail else f"the worker exited {run.returncode}")
+    result = json.loads(run.stdout)
+    result["id"] = structure["id"]
+    return result
 
 
 def fetch(url, timeout=30):
@@ -82,6 +126,30 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.startswith("/api/structure/"):
             return self.structure(self.path.rsplit("/", 1)[-1])
         return super().do_GET()
+
+    def do_POST(self):
+        if self.path == "/api/protonate":
+            return self.protonation()
+        return self.send_json(404, {"error": f"No route {self.path}"})
+
+    def protonation(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_BODY:
+            return self.send_json(413, {"error": "Request too large"})
+        try:
+            request = json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            return self.send_json(400, {"error": "Body is not JSON"})
+        if not PDB_ID.match(str(request.get("id", ""))):
+            return self.send_json(400, {"error": "Load a structure first"})
+        try:
+            return self.send_json(200, protonate(request))
+        except LookupError as err:
+            return self.send_json(501, {"error": str(err)})
+        except subprocess.TimeoutExpired:
+            return self.send_json(504, {"error": "Protonation timed out after 5 minutes"})
+        except Exception as err:
+            return self.send_json(500, {"error": f"Protonation failed: {err}"})
 
     def structure(self, pdb_id):
         if not PDB_ID.match(pdb_id):

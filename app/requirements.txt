@@ -1,0 +1,5 @@
+# The protonation stage needs these. The rest of the app is standard library.
+# propka 3.5.1 doesn't run on Python 3.14, so install into a 3.11-3.13 env and
+# point the server at it:  PKA_PYTHON=/path/to/that/python python3 app/server.py
+propka>=3.5
+pdb2pqr>=3.6
