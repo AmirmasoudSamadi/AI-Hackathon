@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <title>Structure viewer</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="theme.css">
+  <script src="theme.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/3dmol@2.5.5/build/3Dmol-min.js"></script>
 </head>
 <body>
@@ -16,13 +18,149 @@
   </header>
   <main>
     <section id="panel-protein" class="panel" role="tabpanel" aria-labelledby="tab-protein">
-      <form id="load-form">
-        <label for="pdb-id">PDB ID</label>
-        <input id="pdb-id" name="pdb-id" placeholder="e.g. 1UBQ" maxlength="4" autocomplete="off" required>
-        <button type="submit">Load</button>
-      </form>
-      <p id="status">Enter a PDB ID to load a structure.</p>
-      <div id="viewer"></div>
+      <div class="prep">
+        <div class="settings">
+          <form id="load-form">
+            <label for="pdb-id">PDB ID</label>
+            <input id="pdb-id" name="pdb-id" placeholder="e.g. 1UBQ" maxlength="4" autocomplete="off" required>
+            <button type="submit">Load</button>
+          </form>
+          <p id="status">Enter a PDB ID to load a structure.</p>
+
+          <nav class="stages" aria-label="Preparation stages">
+            <ol>
+              <li><button type="button" class="stage" id="stage-protonation" aria-current="step">1. Protonation</button></li>
+              <li><button type="button" class="stage" disabled>2. Sidechains &amp; rotamers</button></li>
+              <li><button type="button" class="stage" disabled>3. ALTLOCs &amp; clashes</button></li>
+              <li><button type="button" class="stage" disabled>4. Parametrize &amp; export</button></li>
+            </ol>
+          </nav>
+
+          <section class="stage-body" aria-labelledby="stage-protonation">
+            <h2>Protonation</h2>
+            <p class="hint">Assigns hydrogens and titratable-residue states before the rest of the pipeline.</p>
+
+            <fieldset>
+              <legend>Engine</legend>
+              <label class="radio"><input type="radio" name="engine" value="propka" checked> PROPKA 3</label>
+              <label class="radio"><input type="radio" name="engine" value="hpp"> H++</label>
+            </fieldset>
+
+            <div class="field">
+              <label for="ph">Target pH</label>
+              <input type="number" id="ph" value="7.4" min="0" max="14" step="0.1">
+            </div>
+            <p class="hint" id="ph-note"></p>
+
+            <fieldset data-engine="propka">
+              <legend>PROPKA options</legend>
+              <label class="check"><input type="checkbox" id="propka-keep-protons"> Keep existing protons</label>
+              <label class="check"><input type="checkbox" id="propka-hetatm" checked> Include HETATM groups (ligands, cofactors)</label>
+            </fieldset>
+
+            <fieldset data-engine="hpp" hidden>
+              <legend>H++ options</legend>
+              <p class="warn">H++ is a web service at Virginia Tech. Running it uploads your structure
+                to a third-party server, so don't use it for anything confidential. It isn't wired up
+                yet: it has no public API, only a web form.</p>
+              <div class="field">
+                <label for="hpp-method">Electrostatics</label>
+                <select id="hpp-method">
+                  <option value="pb" selected>Poisson–Boltzmann</option>
+                  <option value="gb">Generalized Born</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="hpp-internal">Internal dielectric</label>
+                <input type="number" id="hpp-internal" value="4" min="1" max="20" step="1">
+              </div>
+              <div class="field">
+                <label for="hpp-external">External dielectric</label>
+                <input type="number" id="hpp-external" value="80" min="1" max="100" step="1">
+              </div>
+              <div class="field">
+                <label for="hpp-salinity">Salinity (M)</label>
+                <input type="number" id="hpp-salinity" value="0.15" min="0" max="1" step="0.01">
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend>Hydrogen placement</legend>
+              <div class="field">
+                <label for="his">Histidine tautomers</label>
+                <select id="his">
+                  <option value="auto" selected>Decide from H-bond network</option>
+                  <option value="hid">Force HID (δ)</option>
+                  <option value="hie">Force HIE (ε)</option>
+                  <option value="hip">Force HIP (both, +1)</option>
+                </select>
+              </div>
+              <label class="check"><input type="checkbox" id="flip-amides" checked> Flip Asn/Gln/His where it improves H-bonds</label>
+              <label class="check"><input type="checkbox" id="disulfides" checked> Detect disulfides and deprotonate Cys</label>
+              <label class="check"><input type="checkbox" id="cap-termini"> Cap chain termini (ACE/NME)</label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Force field</legend>
+              <div class="field">
+                <label for="ff">Protein force field</label>
+                <select id="ff">
+                  <option value="ff14sb" selected>Amber ff14SB</option>
+                  <option value="ff19sb">Amber ff19SB</option>
+                  <option value="ff99sbildn">Amber ff99SB-ILDN</option>
+                  <option value="charmm36m">CHARMM36m</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="water">Water model</label>
+                <select id="water">
+                  <option value="tip3p" selected>TIP3P</option>
+                  <option value="opc">OPC</option>
+                  <option value="tip4pew">TIP4P-Ew</option>
+                  <option value="spce">SPC/E</option>
+                </select>
+              </div>
+              <p class="hint">Write files for:</p>
+              <label class="check"><input type="checkbox" class="target" value="amber" checked> Amber (prmtop/inpcrd)</label>
+              <label class="check"><input type="checkbox" class="target" value="gromacs"> GROMACS (top/gro)</label>
+              <label class="check"><input type="checkbox" class="target" value="openmm"> OpenMM (XML system)</label>
+              <label class="check"><input type="checkbox" class="target" value="charmm"> CHARMM (psf/crd)</label>
+              <p class="warn" id="ff-warn" hidden></p>
+            </fieldset>
+
+            <button type="button" id="run-protonation" disabled>Run protonation</button>
+            <p class="hint" id="run-note">Load a structure first.</p>
+
+            <div id="results" hidden>
+              <h3>Prepared files</h3>
+              <div class="downloads">
+                <button type="button" id="dl-pdb">Protonated PDB</button>
+                <button type="button" id="dl-pqr">PQR (charges + radii)</button>
+              </div>
+              <p class="hint" id="downloads-note"></p>
+
+              <h3>Predicted pKa</h3>
+              <p class="hint" id="results-summary"></p>
+              <div class="table-scroll">
+                <table id="pka-table">
+                  <thead>
+                    <tr><th>Residue</th><th>pKa</th><th>Shift</th><th>State at pH</th></tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <p class="hint">Click a row, or a residue in the viewer, to zoom to it.</p>
+            </div>
+          </section>
+        </div>
+        <div class="viewer-wrap">
+          <div id="viewer"></div>
+          <div class="viewer-bar">
+            <span id="selection-info">Click a residue to inspect it.</span>
+            <button type="button" id="reset-view">Reset view</button>
+          </div>
+        </div>
+      </div>
     </section>
     <section id="panel-ligand" class="panel" role="tabpanel" aria-labelledby="tab-ligand" hidden>
       <p class="empty">Ligand prep is coming soon.</p>

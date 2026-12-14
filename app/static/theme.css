@@ -1,0 +1,50 @@
+/* Dark mode. Kept apart from style.css: it only overrides colours when
+   <html data-theme="dark"> is set by theme.js. */
+
+#theme-toggle {
+  position: absolute;
+  top: 14px;
+  right: 24px;
+  padding: 4px 10px;
+  font-size: 13px;
+  color: #59636e;
+  background: none;
+  border: 1px solid #d0d7de;
+}
+#theme-toggle:hover { color: #1f2328; }
+header { position: relative; }
+
+[data-theme="dark"] { color-scheme: dark; }
+
+[data-theme="dark"] body { color: #e6edf3; background: #0d1117; }
+
+[data-theme="dark"] header { background: #161b22; border-bottom-color: #30363d; }
+
+[data-theme="dark"] input,
+[data-theme="dark"] select { background: #0d1117; border-color: #30363d; }
+
+[data-theme="dark"] button { background: #2f81f7; }
+
+[data-theme="dark"] #status,
+[data-theme="dark"] .hint,
+[data-theme="dark"] .empty,
+[data-theme="dark"] legend { color: #8d96a0; }
+[data-theme="dark"] #status.error { color: #f85149; }
+[data-theme="dark"] .warn { color: #d29922; }
+
+[data-theme="dark"] .tab,
+[data-theme="dark"] .stage { color: #8d96a0; background: none; }
+[data-theme="dark"] .tab:hover,
+[data-theme="dark"] .tab[aria-selected="true"] { color: #e6edf3; }
+[data-theme="dark"] .tab[aria-selected="true"] { border-bottom-color: #2f81f7; }
+
+[data-theme="dark"] .stage:not(:disabled):hover { background: #21262d; }
+[data-theme="dark"] .stage[aria-current="step"] { color: #e6edf3; background: #161b22; border-color: #30363d; }
+
+[data-theme="dark"] .stage-body,
+[data-theme="dark"] #viewer { background: #161b22; border-color: #30363d; }
+
+[data-theme="dark"] fieldset { border-color: #30363d; }
+
+[data-theme="dark"] #theme-toggle { color: #8d96a0; border-color: #30363d; }
+[data-theme="dark"] #theme-toggle:hover { color: #e6edf3; }
