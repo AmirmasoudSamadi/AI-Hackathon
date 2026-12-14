@@ -21,30 +21,37 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import ligand_api
+import runtime
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 PORT = int(os.environ.get("PORT", "8000"))
 PDB_ID = re.compile(r"^[0-9][A-Za-z0-9]{3}$")
 WORKER = Path(__file__).resolve().parent / "protonate.py"
 MAX_BODY = 4 * 1024 * 1024
+MAX_DETAIL = 20000
 
 
 def pka_python():
-    """The interpreter that has propka and pdb2pqr installed.
+    """The Python with propka, pdb2pqr and numpy: the app's own environment
+    (app/runtime.py builds it). Set PKA_PYTHON to use another one."""
+    return os.environ.get("PKA_PYTHON") or runtime.require()
 
-    They don't run on every Python (propka 3.5.1 breaks on 3.14), so this looks
-    for one that does instead of using the server's own. Set PKA_PYTHON to point
-    it somewhere else.
-    """
-    chosen = os.environ.get("PKA_PYTHON")
-    if chosen:
-        return chosen
-    candidates = [Path.home() / "miniforge3/envs/pka/bin/python",
-                  Path.home() / "miniconda3/envs/pka/bin/python"]
-    for path in candidates:
-        if path.exists():
-            return str(path)
-    return shutil.which("python3") or "python3"
+
+def working_structure(request):
+    """The structure a stage should run on: the one passed in, else the entry."""
+    if request.get("pdb"):
+        return {"id": request["id"].upper(), "format": "pdb", "data": request["pdb"]}
+    return load_structure(request["id"])
+
+
+def clean_up(request):
+    structure = working_structure(request)
+    if structure["format"] != "pdb":
+        raise RuntimeError(f"{structure['id']} has no PDB file; this stage needs one.")
+    job = dict(request, pdb=structure["data"])
+    result = run_worker(sys.executable, CLEANUP_WORKER, job)
+    result["id"] = structure["id"]
+    return result
 
 
 def protonate(request):
@@ -53,7 +60,7 @@ def protonate(request):
     if engine != "propka":
         raise LookupError(f"The {engine} engine isn't wired up yet.")
 
-    structure = load_structure(request["id"])
+    structure = working_structure(request)
     if structure["format"] != "pdb":
         raise RuntimeError(f"{structure['id']} has no PDB file; PROPKA needs one.")
     result = run_worker(pka_python(), WORKER, dict(request, pdb=structure["data"]))
@@ -61,34 +68,43 @@ def protonate(request):
     return result
 
 
+class WorkerError(RuntimeError):
+    """A worker failed. `detail` keeps everything it printed, not just the summary.
+
+    Engines like Spruce explain themselves over many lines (licence checks,
+    per-residue warnings, the traceback); the last line alone is rarely the
+    reason, so the whole thing goes to the page.
+    """
+
+    def __init__(self, summary, detail=""):
+        super().__init__(summary)
+        self.detail = detail[:MAX_DETAIL]
+
+
 def run_worker(python, script, request, env=None, timeout=300):
-    """Run a JSON-in/JSON-out worker script. Raises RuntimeError with its last error line."""
+    """Run a JSON-in/JSON-out worker script. Raises WorkerError with its output."""
     run = subprocess.run(
         [python, "-I", str(script)],
         input=json.dumps(request), capture_output=True, text=True, timeout=timeout,
         env=env,
     )
     if run.returncode != 0:
-        tail = (run.stderr or "").strip().splitlines()
-        raise RuntimeError(tail[-1] if tail else f"the worker exited {run.returncode}")
+        stderr = (run.stderr or "").strip()
+        tail = stderr.splitlines()
+        raise WorkerError(tail[-1] if tail else f"the worker exited {run.returncode}", stderr)
     return json.loads(run.stdout)
 
 
 # --- Sidechains & loops (stage 2) -------------------------------------------
-# Each engine lives in its own conda env; override with OE_PYTHON / PM3_PYTHON.
+# All engines run in the app's own environment; override with OE_PYTHON / PM3_PYTHON.
 
 SIDECHAIN_WORKER = Path(__file__).resolve().parent / "sidechains.py"
+CLEANUP_WORKER = Path(__file__).resolve().parent / "cleanup.py"
 
 
-def env_python(variable, env_name):
-    chosen = os.environ.get(variable)
-    if chosen:
-        return chosen
-    for root in ("miniforge3", "miniconda3", "anaconda3"):
-        path = Path.home() / root / "envs" / env_name / "bin/python"
-        if path.exists():
-            return str(path)
-    return None
+def env_python(variable):
+    """The app's own environment has every engine; VARIABLE overrides it."""
+    return os.environ.get(variable) or runtime.require()
 
 
 def oe_license(path=None):
@@ -142,11 +158,13 @@ def scan_openeye_folder(folder, max_depth=3, max_entries=20000):
 
 
 def engines():
+    # Everything comes with the app's environment: "installed" stays true while
+    # it builds, and running an engine early says to wait.
     return {
-        "spruce": {"installed": bool(env_python("OE_PYTHON", "oe")), "license": oe_license()},
-        "promod3": {"installed": bool(env_python("PM3_PYTHON", "pm3"))},
-        # Grafting needs only numpy (the protonation env has it) and the network.
+        "spruce": {"installed": True, "license": oe_license()},
+        "promod3": {"installed": True},
         "alphafold": {"installed": True},
+        "tools": runtime.status(),
     }
 
 
@@ -174,25 +192,21 @@ def alphafold_models(pdb_id):
 
 def build_sidechains(request):
     engine = request.get("engine", "spruce")
-    structure = load_structure(request["id"])
+    structure = working_structure(request)
     if structure["format"] != "pdb":
         raise RuntimeError(f"{structure['id']} has no PDB file; this stage needs one.")
     job = {"engine": engine, "pdb": structure["data"], "loops": bool(request.get("loops", True))}
     env = None
 
     if engine == "spruce":
-        python = env_python("OE_PYTHON", "oe")
-        if not python:
-            raise LookupError("OpenEye Toolkits aren't installed (no 'oe' conda env).")
+        python = env_python("OE_PYTHON")
         license_path = oe_license(request.get("licensePath"))
         if not license_path:
             raise LookupError("No OpenEye license file found. Point to oe_license.txt under Spruce options.")
         env = dict(os.environ, OE_LICENSE=license_path)
         job["loopDb"] = request.get("loopDb") or ""
     elif engine == "promod3":
-        python = env_python("PM3_PYTHON", "pm3")
-        if not python:
-            raise LookupError("ProMod3 isn't installed. Run: conda create -n pm3 -c conda-forge -c bioconda promod3")
+        python = env_python("PM3_PYTHON")
     elif engine == "alphafold":
         python = pka_python()
         job["alphafold"] = alphafold_models(structure["id"])
@@ -276,6 +290,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.structure(self.path.rsplit("/", 1)[-1])
         if self.path == "/api/engines":
             return self.send_json(200, engines())
+        if self.path == "/api/runtime":
+            return self.send_json(200, runtime.status())
         if self.path == "/api/ligands":
             return self.send_json(200, ligand_api.catalog())
         return super().do_GET()
@@ -285,6 +301,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.protonation()
         if self.path == "/api/sidechains":
             return self.sidechains()
+        if self.path == "/api/cleanup":
+            return self.cleanup()
         if self.path == "/api/pick-folder":
             return self.pick_openeye_folder()
         if self.path == "/api/ligands":
@@ -307,6 +325,33 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(200, {"cancelled": True})
         return self.send_json(200, {"folder": folder, **scan_openeye_folder(folder)})
 
+    def cleanup(self):
+        request = self.read_request()
+        if request is None:
+            return
+        try:
+            return self.send_json(200, clean_up(request))
+        except WorkerError as err:
+            return self.send_json(500, {"error": f"Cleanup failed: {err}", "detail": err.detail})
+        except Exception as err:
+            return self.send_json(500, {"error": f"Cleanup failed: {err}"})
+
+    def read_request(self):
+        """Parsed JSON body, or None after sending the error itself."""
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_BODY:
+            self.send_json(413, {"error": "Request too large"})
+            return None
+        try:
+            request = json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            self.send_json(400, {"error": "Body is not JSON"})
+            return None
+        if not PDB_ID.match(str(request.get("id", ""))):
+            self.send_json(400, {"error": "Load a structure first"})
+            return None
+        return request
+
     def sidechains(self):
         length = int(self.headers.get("Content-Length") or 0)
         if length > MAX_BODY:
@@ -323,6 +368,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(501, {"error": str(err)})
         except subprocess.TimeoutExpired:
             return self.send_json(504, {"error": "Rebuilding timed out after 10 minutes"})
+        except WorkerError as err:
+            return self.send_json(500, {"error": f"Rebuilding failed: {err}", "detail": err.detail})
         except Exception as err:
             return self.send_json(500, {"error": f"Rebuilding failed: {err}"})
 
@@ -358,6 +405,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(501, {"error": str(err)})
         except subprocess.TimeoutExpired:
             return self.send_json(504, {"error": "Protonation timed out after 5 minutes"})
+        except WorkerError as err:
+            return self.send_json(500, {"error": f"Protonation failed: {err}", "detail": err.detail})
         except Exception as err:
             return self.send_json(500, {"error": f"Protonation failed: {err}"})
 
@@ -381,6 +430,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    runtime.ensure_started()  # first run: builds app/.runtime/env in the background
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     print(f"Serving on http://localhost:{PORT}  (Ctrl+C to stop)", flush=True)
     try:

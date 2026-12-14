@@ -112,9 +112,38 @@ def run_pdb2pqr(pdb_path, work, ph, force_field, keep_protons):
         cmd.insert(-2, "--keep-protons")
     run = subprocess.run(cmd, capture_output=True, text=True)
     if not out_pdb.exists():
-        tail = (run.stderr or run.stdout).strip().splitlines()
-        raise RuntimeError("PDB2PQR failed: " + (tail[-1] if tail else "no output"))
+        # Keep everything it printed: the last line is often just "RuntimeError",
+        # while the reason (an unknown residue, a broken chain) is further up.
+        output = ((run.stderr or "") + (run.stdout or "")).strip()
+        tail = [ln for ln in output.splitlines() if ln.strip()]
+        error = RuntimeError("PDB2PQR failed: " + (tail[-1] if tail else "no output"))
+        error.detail = output
+        raise error
     return out_pdb.read_text(), (pqr.read_text() if pqr.exists() else None)
+
+
+def describe_commands(ph, force_field, keep_protons, include_hetatm):
+    """The equivalent command line, for the page to show.
+
+    PROPKA runs through its Python API here, so its line is the equivalent
+    rather than a transcript; the PDB2PQR line is what actually runs.
+    """
+    propka = "propka3 --quiet"
+    if keep_protons:
+        propka += " --keep-protons"
+    propka += " input.pdb"
+
+    pdb2pqr = (f"pdb2pqr --ff={force_field} --titration-state-method=propka "
+               f"--with-ph={ph} --keep-chain --pdb-output=prepared.pdb")
+    if keep_protons:
+        pdb2pqr += " --keep-protons"
+    pdb2pqr += " input.pdb prepared.pqr"
+
+    lines = []
+    if not include_hetatm:
+        lines.append("# HETATM records are stripped from input.pdb first")
+    lines += [propka, pdb2pqr]
+    return "\n".join(lines)
 
 
 def main():
@@ -149,6 +178,7 @@ def main():
         structure = None
         pqr_text = None
         warning = None
+        warning_detail = ""
         dropped = []
         try:
             structure, pqr_text = run_pdb2pqr(pdb_path, work, ph, force_field, keep_protons)
@@ -156,6 +186,7 @@ def main():
         except Exception as err:
             # The pKa values are still worth returning without the structure.
             warning = str(err)
+            warning_detail = getattr(err, "detail", "")
 
         if pqr_text:
             # PDB2PQR has no parameters for ligands without a MOL2, so they fall
@@ -163,6 +194,8 @@ def main():
             dropped = sorted(ligand_names(pdb_text) - ligand_names(pqr_text))
 
     json.dump({
+        "command": describe_commands(ph, force_field, keep_protons,
+                                     bool(request.get("includeHetatm"))),
         "ph": ph,
         "forceField": force_field,
         "groups": groups,
@@ -170,6 +203,7 @@ def main():
         "pqr": pqr_text,
         "droppedLigands": dropped,
         "warning": warning,
+        "warningDetail": warning_detail,
     }, sys.stdout)
 
 

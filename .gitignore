@@ -1,3 +1,6 @@
 # Personal Claude Code settings (status line, installed panel)
 .claude/settings.local.json
 .DS_Store
+
+# The app builds its own tool environment here (app/runtime.py)
+app/.runtime/

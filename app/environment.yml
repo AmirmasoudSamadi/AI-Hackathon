@@ -1,0 +1,19 @@
+# Every tool the prep stages run, in one environment the app builds for itself
+# (app/runtime.py) into app/.runtime/env on first start. Nobody installs this
+# by hand. Change it here and the app rebuilds the environment on next start.
+name: structure-prep
+channels:
+  - conda-forge
+  - bioconda
+  - openeye
+dependencies:
+  - python=3.11            # propka 3.5.1 breaks on 3.14; promod3 builds for 3.11
+  - numpy
+  - rdkit                  # ligand prep
+  - promod3=3.7.1          # stage 2: loops and sidechains
+  - openeye-toolkits=2026.1.0  # stage 2: Spruce (needs the user's own license)
+  - pip
+  - pip:
+      - propka==3.5.1      # stage 1
+      - pdb2pqr==3.8.0     # stage 1
+      - dimorphite_dl==2.1.0  # ligand prep

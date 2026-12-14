@@ -16,6 +16,7 @@
 A small web app, Python standard library only (no installs):
 - `app/server.py` serves the page and a JSON API. `GET /api/structure/<PDB ID>` downloads the structure from the RCSB. Add processing there or as new `/api/` routes.
 - `app/static/` holds the page (`index.html`, `app.js`, `style.css`). It draws structures with 3Dmol.js from a CDN.
+- The prep tools (PROPKA, PDB2PQR, ProMod3, OpenEye, RDKit) run in the app's own environment, `app/.runtime/env`, built from `app/environment.yml` by `app/runtime.py` the first time the server starts (a few minutes; the page shows a notice meanwhile). Nobody creates conda envs by hand: add a tool to `environment.yml` and the next start rebuilds it.
 
 ## How to run
 
