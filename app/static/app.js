@@ -109,7 +109,7 @@ if (location.protocol === "file:") {
   load(input.value);
 }
 
-// Tabs: Protein prep (the viewer) and Ligand prep. The open tab is kept in the URL hash.
+// The prep tabs retain the selection in the URL hash. The open tab is kept in the URL hash.
 const tabs = document.querySelectorAll(".tab");
 
 function showTab(name) {
@@ -132,7 +132,8 @@ for (const tab of tabs) {
   });
 }
 
-showTab(location.hash === "#ligand" ? "ligand" : "protein");
+const initialTab = location.hash.slice(1);
+showTab(["protein", "ligand", "docking"].includes(initialTab) ? initialTab : "protein");
 
 // --- Protein prep settings -------------------------------------------------
 // Nothing here runs an engine yet; it collects the inputs a prep run will take.

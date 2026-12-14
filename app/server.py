@@ -21,6 +21,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import ligand_api
+import docking_api
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 PORT = int(os.environ.get("PORT", "8000"))
@@ -278,6 +279,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(200, engines())
         if self.path == "/api/ligands":
             return self.send_json(200, ligand_api.catalog())
+        if self.path.startswith("/api/docking/"):
+            return self.docking_result()
         return super().do_GET()
 
     def do_POST(self):
@@ -289,6 +292,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.pick_openeye_folder()
         if self.path == "/api/ligands":
             return self.ligand()
+        if self.path == "/api/docking":
+            return self.docking_start()
         return self.send_json(404, {"error": f"No route {self.path}"})
 
     def pick_openeye_folder(self):
@@ -325,6 +330,36 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(504, {"error": "Rebuilding timed out after 10 minutes"})
         except Exception as err:
             return self.send_json(500, {"error": f"Rebuilding failed: {err}"})
+
+    def docking_start(self):
+        if self.headers.get_content_type() != "application/json":
+            return self.send_json(415, {"error": "Use application/json for docking requests."})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 16000:
+                raise ValueError("Invalid docking request size.")
+            job = docking_api.start(json.loads(self.rfile.read(length)))
+            return self.send_json(202, {"job": job})
+        except (TypeError, ValueError) as error:
+            return self.send_json(400, {"error": str(error)})
+
+    def docking_result(self):
+        parts = self.path.removeprefix("/api/docking/").split("/")
+        try:
+            if len(parts) == 1:
+                return self.send_json(200, docking_api.status(parts[0]))
+            if len(parts) != 3:
+                raise ValueError("Unknown docking file.")
+            file = docking_api.artifact(*parts)
+            with file.open("rb") as handle:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(file.stat().st_size))
+                self.send_header("Content-Disposition", f'attachment; filename="{file.name}"')
+                self.end_headers()
+                shutil.copyfileobj(handle, self.wfile)
+        except (ValueError, FileNotFoundError) as error:
+            return self.send_json(404, {"error": str(error)})
 
     def ligand(self):
         if self.headers.get_content_type() != "application/json":

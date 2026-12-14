@@ -69,8 +69,27 @@ def dimorphite(payload):
     for smiles in items:
         mol = molecule(smiles)
         variants[Chem.MolToSmiles(mol)] = Chem.GetFormalCharge(mol)
-    return {"variants": [{"smiles": key, "charge": variants[key]}
-                         for key in sorted(variants, key=lambda key: (abs(variants[key]), key))]}
+    original = Chem.MolToSmiles(molecule(payload["smiles"]))
+    ordered = sorted(variants, key=lambda key: (key != original, abs(variants[key]), key))
+    return {"total": len(ordered),
+            "variants": [{"smiles": key, "charge": variants[key]} for key in ordered[:2]]}
+
+
+def changed_state(parent, site, kind):
+    if kind not in ("acidic", "basic"):
+        return None
+    candidate = Chem.Mol(parent)
+    atom = candidate.GetAtomWithIdx(site)
+    delta = -1 if kind == "acidic" else 1
+    hydrogen = atom.GetTotalNumHs() + delta
+    if hydrogen < 0:
+        return None
+    atom.SetNumExplicitHs(hydrogen)
+    atom.SetNoImplicit(True)
+    atom.SetFormalCharge(atom.GetFormalCharge() + delta)
+    if Chem.SanitizeMol(candidate, catchErrors=True) != Chem.SanitizeFlags.SANITIZE_NONE:
+        return None
+    return Chem.MolToSmiles(candidate)
 
 
 def qupkake(payload):
@@ -102,8 +121,9 @@ def qupkake(payload):
             site = reference[Chem.CanonicalRankAtoms(record)[idx]]
             pka = float(record.GetProp("pka"))
             if math.isfinite(pka):
+                kind = record.GetProp("pka_type")
                 sites.append({"site": site, "element": parent.GetAtomWithIdx(site).GetSymbol(),
-                              "type": record.GetProp("pka_type"), "pka": pka})
+                              "type": kind, "pka": pka, "changed_smiles": changed_state(parent, site, kind)})
         return {"sites": sorted(sites, key=lambda row: (row["site"], row["type"]))}
 
 

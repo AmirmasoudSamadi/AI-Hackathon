@@ -96,3 +96,5 @@ estimates without rerunning QupKake. Click a row to highlight its atom on the
 starting structure. To inspect a comparison anion, paste its SMILES from
 the state table and click **Preview input**. MMFF94, MMFF94s and UFF relax isolated conformer geometry for the
 3D view and SDF export. The SDF contains coordinates, not OpenMM parameters.
+
+[Docking and simulation export instructions](DOCKING.md)

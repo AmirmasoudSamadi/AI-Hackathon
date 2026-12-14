@@ -1,0 +1,17 @@
+name: cdk2-docking
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.11
+  - ambertools
+  - openbabel
+  - openmm
+  - parmed
+  - pdbfixer
+  - rdkit
+  - scipy
+  - vina
+  - meeko
+  - gemmi
+  - curl

@@ -6,8 +6,9 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="ligand.css">
+  <link rel="stylesheet" href="docking.css">
   <script src="theme.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/3dmol@2.5.5/build/3Dmol-min.js"></script>
+  <script src="vendor/3Dmol-min.js"></script>
 </head>
 <body>
   <header>
@@ -15,6 +16,7 @@
     <nav class="tabs" role="tablist">
       <button type="button" class="tab" role="tab" id="tab-protein" aria-controls="panel-protein" aria-selected="true">Protein prep</button>
       <button type="button" class="tab" role="tab" id="tab-ligand" aria-controls="panel-ligand" aria-selected="false">Ligand prep</button>
+      <button type="button" class="tab" role="tab" id="tab-docking" aria-controls="panel-docking" aria-selected="false">Docking</button>
     </nav>
   </header>
   <main>
@@ -292,13 +294,74 @@
           </div>
           <p class="ligand-smiles"><strong>Displayed SMILES</strong><code id="ligand-smiles"></code></p>
           <p id="ligand-geometry" class="hint"></p>
-          <button type="button" id="ligand-download" disabled>Download SDF</button>
+          <div class="ligand-actions">
+            <button type="button" id="ligand-download" disabled>Download SDF</button>
+            <button type="button" id="ligand-send-docking" disabled>Send to Docking</button>
+            <button type="button" id="ligand-changed-state" hidden>Preview proton gain or loss</button>
+          </div>
           <p class="hint">The 3D view is an isolated ligand conformer. OpenMM parameters and docking poses are separate steps.</p>
+        </section>
+      </div>
+    </section>
+    <section id="panel-docking" class="panel" role="tabpanel" aria-labelledby="tab-docking" hidden>
+      <div class="dock-layout">
+        <section class="stage-body dock-controls">
+          <h2>Dock in CDK2</h2>
+          <label>Candidate 1 SMILES <textarea id="dock-c1" rows="2" maxlength="2000" spellcheck="false"></textarea></label>
+          <label>Candidate 2 SMILES <span class="hint">(optional)</span>
+            <textarea id="dock-c2" rows="2" maxlength="2000" spellcheck="false"></textarea></label>
+          <fieldset>
+            <legend>Reference receptors</legend>
+            <label class="check"><input type="checkbox" name="dock-receptor" value="9GNO" checked> 9GNO · CDK2 · A1INI</label>
+            <label class="check"><input type="checkbox" name="dock-receptor" value="9GOP" checked> 9GOP · CDK2–cyclin E1 · A1IOI</label>
+            <label class="check"><input type="checkbox" name="dock-receptor" value="9GP3" checked> 9GP3 · CDK2–cyclin E1 · A1IOP</label>
+          </fieldset>
+          <label>Docking approach
+            <select id="dock-method">
+              <option value="both">Compare pocket search and template refinement</option>
+              <option value="pocket">Vina pocket search</option>
+              <option value="template">Co-crystal template and local refinement</option>
+            </select>
+          </label>
+          <button type="button" id="dock-run">Run docking</button>
+          <p id="dock-status" role="status" aria-live="polite"></p>
+          <div id="dock-results" hidden>
+            <h3>Compare poses</h3>
+            <p class="hint">Ranked per candidate by fewer severe overlaps, agreement with a close co-crystal scaffold, then Vina score. Scores do not measure binding affinity.</p>
+            <div class="dock-table-wrap">
+              <table class="dock-table">
+                <thead><tr><th>Pose</th><th>Vina<br>kcal/mol</th><th>Overlaps<br>&lt;2 Å</th><th>Contacted ligand atoms<br>&lt;4 Å</th><th>Core atoms / RMSD<br>Å</th><th>Method RMSD<br>Å</th></tr></thead>
+                <tbody id="dock-pose-rows"></tbody>
+              </table>
+            </div>
+            <p id="dock-warnings" class="hint"></p>
+          </div>
+        </section>
+        <section class="stage-body dock-inspect">
+          <h2>Protein–ligand complex</h2>
+          <p id="dock-selection" class="hint">Run docking and select a pose to inspect it.</p>
+          <label class="check" id="dock-overlay-label" hidden><input type="checkbox" id="dock-overlay"> Overlay co-crystallized ligand</label>
+          <div class="dock-view-wrap"><div id="dock-viewer" aria-label="Interactive docked protein–ligand complex"></div></div>
+          <div id="dock-files" class="dock-files" hidden></div>
+          <div id="dock-export" class="dock-export" hidden>
+            <h3>Prepare OpenMM inputs</h3>
+            <p class="hint">Amber ff14SB protein, GAFF2 ligand, and TIP3P water. The coordinate files can also be used as inputs for CHARMM/CGenFF parameter generation.</p>
+            <label>Ligand charges
+              <select id="dock-charge">
+                <option value="bcc">AM1-BCC</option>
+                <option value="gas">Gasteiger (fast)</option>
+              </select>
+            </label>
+            <button type="button" id="dock-prepare" disabled>Parameterize and validate</button>
+            <p id="dock-prep-status" role="status" aria-live="polite"></p>
+            <div id="dock-prep-files" class="dock-files"></div>
+          </div>
         </section>
       </div>
     </section>
   </main>
   <script src="app.js"></script>
   <script src="ligand.js"></script>
+  <script src="docking.js"></script>
 </body>
 </html>

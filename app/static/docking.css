@@ -1,0 +1,35 @@
+.dock-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  overflow: auto;
+  padding-bottom: 16px;
+}
+.dock-controls, .dock-inspect, .dock-export { display: grid; gap: 12px; min-width: 0; }
+.dock-controls label:not(.check), .dock-export label { display: grid; gap: 4px; }
+.dock-controls textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid #a3acb8;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: .9rem/1.5 ui-monospace, monospace;
+}
+.dock-layout h2, .dock-layout h3, .dock-layout p { margin: 0; }
+.dock-layout [hidden] { display: none; }
+.dock-view-wrap { position: relative; height: clamp(265px, 42vw, 460px); border-radius: 8px; overflow: hidden; background: #fff; border: 1px solid #d8dee4; }
+#dock-viewer { position: absolute; inset: 0; }
+.dock-table-wrap { overflow-x: auto; margin: 8px 0; }
+.dock-table { width: 100%; border-collapse: collapse; font-size: .83rem; }
+.dock-table th, .dock-table td { border-bottom: 1px solid #8792a455; padding: 7px 5px; text-align: center; }
+.dock-table th:first-child, .dock-table td:first-child { text-align: left; }
+.dock-table button { text-align: left; padding: 5px 7px; }
+.dock-table button[aria-pressed="true"] { text-decoration: underline; }
+.dock-files { display: flex; flex-wrap: wrap; gap: 8px; }
+.dock-files a { border: 1px solid #8792a488; color: inherit; border-radius: 6px; padding: 5px 8px; }
+.dock-export { border-top: 1px solid #8792a455; padding-top: 12px; }
+.dock-layout [data-error="true"] { color: #cf222e; }
+@media (max-width: 900px) { .dock-layout { grid-template-columns: minmax(0, 1fr); } }

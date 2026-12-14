@@ -14,6 +14,8 @@
   const button2d = byId("ligand-2d");
   const button3d = byId("ligand-3d");
   const download = byId("ligand-download");
+  const sendDocking = byId("ligand-send-docking");
+  const changedState = byId("ligand-changed-state");
   let viewer, preview, selection, examplesRequested = false, busy = false, renderId = 0, mode = "2d";
   let siteRows = [];
   const inputSmiles = () => input.value.trim();
@@ -68,7 +70,7 @@
   function clearPreview() {
     renderId++;
     selection = preview = null;
-    download.disabled = button3d.disabled = true;
+    download.disabled = sendDocking.disabled = button3d.disabled = true;
     drawing.hidden = viewerNode.hidden = true;
     byId("ligand-smiles").textContent = "";
     byId("ligand-charge").textContent = "";
@@ -90,6 +92,7 @@
       byId("ligand-geometry").textContent = body.geometry;
       button3d.disabled = !body.sdf || !window.$3Dmol;
       download.disabled = !body.sdf;
+      sendDocking.disabled = false;
       view(mode);
     } catch (error) {
       if (id === renderId) byId("ligand-geometry").textContent = error.message;
@@ -98,6 +101,7 @@
 
   function clearResults() {
     siteRows = [];
+    changedState.hidden = true;
     results.replaceChildren();
   }
 
@@ -150,12 +154,19 @@
       const body = await request({action: "predict", smiles, method: method.value,
         low: Number(byId("ligand-ph-min").value), high: Number(byId("ligand-ph-max").value)});
       if (body.variants) {
-        status(`${body.variants.length} candidate ${body.variants.length === 1 ? "state" : "states"}. Select one to inspect it.`);
+        status(body.total > body.variants.length
+          ? `Showing ${body.variants.length} of ${body.total} states. Input-like states are shown first; this is not a pKa ranking.`
+          : `${body.variants.length} candidate ${body.variants.length === 1 ? "state" : "states"}. Select one to inspect it.`);
         body.variants.forEach((candidate, index) =>
           resultButton(`Candidate ${index + 1} · charge ${candidate.charge}`, () => display(candidate.smiles)));
       } else {
         siteRows = body.sites.map(site => ({
-          site, button: resultButton("", () => display(smiles, site.site))
+          site, button: resultButton("", () => {
+            changedState.hidden = !site.changed_smiles;
+            changedState.textContent = site.type === "acidic" ? "Preview deprotonated state" : "Preview protonated state";
+            changedState.onclick = () => display(site.changed_smiles);
+            display(smiles, site.site);
+          })
         }));
         if (siteRows.length) updateSiteLabels();
         else status("QupKake returned no sites.");
@@ -208,6 +219,9 @@
     anchor.download = "ligand-preview.sdf";
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  sendDocking.addEventListener("click", () => {
+    if (selection) window.dispatchEvent(new CustomEvent("ligand-for-docking", {detail: selection.smiles}));
   });
   controls();
   tab.addEventListener("click", load);
