@@ -1,0 +1,9 @@
+ligand	state_id	origin	description	net_charge	total_H	dH_vs_input	H_location	unique_smiles	inchi_group	inchi_group_note	inchikey	canonical_isomeric_smiles
+L3	A	input	input neutral == B	+0	29	+0	N28	yes	L3-sp1	symmetry-equivalent neutral structures	TXRZYGLHXSJZTO-RDBSUJKOSA-N	CC[C@H](Nc1nc(N[C@H]2CCN(S(=O)(=O)c3ncc[nH]3)C2)c2ncn(CC)c2n1)[C@@H](C)O
+L3	B	constructed	neutral, H moved to other ring N	+0	29	+0	N31	no (duplicate)	L3-sp1	symmetry-equivalent neutral structures	TXRZYGLHXSJZTO-RDBSUJKOSA-N	CC[C@H](Nc1nc(N[C@H]2CCN(S(=O)(=O)c3ncc[nH]3)C2)c2ncn(CC)c2n1)[C@@H](C)O
+L3	C	constructed	imidazolate anion (N-H removed) == C2	-1	28	-1	none (charge on N28)	yes	L3-sp2	two drawings of one anion	TXBYVKUYSTVNIJ-RDBSUJKOSA-N	CC[C@H](Nc1nc(N[C@H]2CCN(S(=O)(=O)c3ncc[n-]3)C2)c2ncn(CC)c2n1)[C@@H](C)O
+L3	C2	constructed	imidazolate anion, charge drawn on other N	-1	28	-1	none (charge on N31)	no (duplicate)	L3-sp2	two drawings of one anion	TXBYVKUYSTVNIJ-RDBSUJKOSA-N	CC[C@H](Nc1nc(N[C@H]2CCN(S(=O)(=O)c3ncc[n-]3)C2)c2ncn(CC)c2n1)[C@@H](C)O
+L4	A	input	input neutral	+0	31	+0	N28	yes	L4-sp1	distinct neutral tautomers	HMZOJTWMVOVZTQ-ILXRZTDVSA-N	CC[C@H](Nc1nc(N[C@H]2CCN(S(=O)(=O)c3ncc(C)[nH]3)C2)c2ncn(CC)c2n1)[C@@H](C)O
+L4	B	constructed	neutral, H moved to other ring N	+0	31	+0	N31	yes	L4-sp1	distinct neutral tautomers	HMZOJTWMVOVZTQ-ILXRZTDVSA-N	CC[C@H](Nc1nc(N[C@H]2CCN(S(=O)(=O)c3nc(C)c[nH]3)C2)c2ncn(CC)c2n1)[C@@H](C)O
+L4	C	constructed	imidazolate anion (N-H removed)	-1	30	-1	none (charge on N28)	yes	L4-sp2	two drawings of one anion	PKUGJPDKMLWYNN-ILXRZTDVSA-N	CC[C@H](Nc1nc(N[C@H]2CCN(S(=O)(=O)c3ncc(C)[n-]3)C2)c2ncn(CC)c2n1)[C@@H](C)O
+L4	C2	constructed	imidazolate anion, charge drawn on other N	-1	30	-1	none (charge on N31)	yes	L4-sp2	two drawings of one anion	PKUGJPDKMLWYNN-ILXRZTDVSA-N	CC[C@H](Nc1nc(N[C@H]2CCN(S(=O)(=O)c3nc(C)c[n-]3)C2)c2ncn(CC)c2n1)[C@@H](C)O

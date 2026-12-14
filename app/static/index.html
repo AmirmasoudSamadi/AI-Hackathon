@@ -5,6 +5,7 @@
   <title>Structure viewer</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="ligand.css">
   <script src="theme.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/3dmol@2.5.5/build/3Dmol-min.js"></script>
 </head>
@@ -238,9 +239,54 @@
       </div>
     </section>
     <section id="panel-ligand" class="panel" role="tabpanel" aria-labelledby="tab-ligand" hidden>
-      <p class="empty">Ligand prep is coming soon.</p>
+      <div class="ligand-layout">
+        <section class="stage-body ligand-controls">
+          <h2>Ligand prep</h2>
+          <div class="ligand-fields">
+            <label>Ligand <select id="ligand-id"></select></label>
+            <label>Starting state <select id="ligand-state"></select></label>
+            <label>Prediction method
+              <select id="ligand-method">
+                <option value="dimorphite">Dimorphite-DL</option>
+                <option value="qupkake">QupKake</option>
+              </select>
+            </label>
+            <div id="ligand-ph" class="ligand-ph">
+              <label>Minimum pH <input id="ligand-ph-min" type="number" min="0" max="14" step="0.1" value="7.4"></label>
+              <label>Maximum pH <input id="ligand-ph-max" type="number" min="0" max="14" step="0.1" value="7.4"></label>
+            </div>
+            <label>3D geometry force field
+              <select id="ligand-forcefield">
+                <option>MMFF94</option><option>MMFF94s</option><option>UFF</option>
+                <option value="none">No relaxation</option>
+              </select>
+            </label>
+            <p id="ligand-method-note" class="hint"></p>
+            <button type="button" id="ligand-run" disabled>Run prediction</button>
+          </div>
+          <p id="ligand-status" role="status" aria-live="polite"></p>
+          <div id="ligand-results"></div>
+        </section>
+        <section class="stage-body ligand-preview">
+          <div class="ligand-preview-header">
+            <div><h2>Structure</h2><p id="ligand-charge" class="hint"></p></div>
+            <div class="ligand-mode" aria-label="Structure view">
+              <button type="button" id="ligand-2d" aria-pressed="true">2D</button>
+              <button type="button" id="ligand-3d" aria-pressed="false" disabled>3D</button>
+            </div>
+          </div>
+          <div class="ligand-structure">
+            <img id="ligand-drawing" alt="Selected ligand structure" hidden>
+            <div id="ligand-viewer" hidden aria-label="Interactive 3D ligand structure"></div>
+          </div>
+          <p id="ligand-geometry" class="hint"></p>
+          <button type="button" id="ligand-download" disabled>Download SDF</button>
+          <p class="hint">The 3D view is an isolated ligand conformer. OpenMM parameters and docking poses are separate steps.</p>
+        </section>
+      </div>
     </section>
   </main>
   <script src="app.js"></script>
+  <script src="ligand.js"></script>
 </body>
 </html>

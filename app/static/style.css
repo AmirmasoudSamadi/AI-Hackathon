@@ -129,6 +129,15 @@ main { flex: 1; padding: 16px 24px 24px; min-height: 0; }
 
 .card-body { padding: 14px 16px 16px; }
 
+/* Plain white panel, used by the Ligand prep tab. */
+.stage-body {
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #d8dee4;
+  border-radius: 8px;
+}
+.stage-body h2 { margin: 0 0 4px; font-size: 16px; }
+
 .field-wide { flex-wrap: wrap; }
 .field.field-wide label, .field.field-wide input { flex: 1 1 100%; }
 

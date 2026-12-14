@@ -46,6 +46,7 @@ header { position: relative; }
 [data-theme="dark"] .card[data-locked] .card-num { background: #30363d; }
 
 [data-theme="dark"] .card,
+[data-theme="dark"] .stage-body,
 [data-theme="dark"] #viewer { background: #161b22; border-color: #30363d; }
 
 [data-theme="dark"] fieldset { border-color: #30363d; }
@@ -74,3 +75,6 @@ header { position: relative; }
 
 [data-theme="dark"] button.secondary { color: #e6edf3; background: #21262d; border-color: #30363d; }
 [data-theme="dark"] button.secondary:hover { background: #30363d; }
+
+/* Ligand prep: keep the 2D drawing on white (it's drawn for a light page). */
+[data-theme="dark"] .ligand-structure { border-color: #30363d; }
