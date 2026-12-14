@@ -13,10 +13,16 @@ from rdkit.Chem import AllChem, rdDepictor
 from rdkit.Chem.Draw import rdMolDraw2D
 
 
+class InvalidLigand(ValueError):
+    """The submitted molecule cannot be parsed or is too large."""
+
+
 def molecule(smiles):
     mol = Chem.MolFromSmiles(smiles)
-    if mol is None or mol.GetNumAtoms() > 100:
-        raise ValueError("The ligand could not be parsed or exceeds 100 atoms.")
+    if mol is None or mol.GetNumAtoms() == 0:
+        raise InvalidLigand("Could not read this SMILES. Check the syntax and try again.")
+    if mol.GetNumAtoms() > 100:
+        raise InvalidLigand("This app supports ligand structures of up to 100 atoms.")
     return mol
 
 
@@ -56,6 +62,7 @@ def preview(payload):
 
 def dimorphite(payload):
     from dimorphite_dl import protonate_smiles
+    molecule(payload["smiles"])
     items = protonate_smiles(payload["smiles"], ph_min=payload["low"], ph_max=payload["high"],
                             max_variants=128)
     variants = {}
@@ -78,6 +85,8 @@ def qupkake(payload):
         command = [str(executable), "smiles", payload["smiles"], "-r", "run", "-o", "sites.sdf"]
         run = subprocess.run(command, cwd=directory, capture_output=True, text=True, timeout=150)
         output = Path(directory) / "run/output/sites.sdf"
+        if not run.returncode and "No protonation/deprotonation sites were found." in run.stdout:
+            return {"sites": []}
         if run.returncode or not output.is_file():
             log = Path(directory) / "run/logs/error_log.txt"
             detail = log.read_text() if log.exists() and log.stat().st_size else run.stderr or run.stdout
@@ -112,5 +121,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except InvalidLigand as error:
+        print(json.dumps({"input_error": str(error)}))
     except Exception as error:
         sys.exit(str(error))
