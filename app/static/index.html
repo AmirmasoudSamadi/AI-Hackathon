@@ -27,17 +27,11 @@
           </form>
           <p id="status">Enter a PDB ID to load a structure.</p>
 
-          <nav class="stages" aria-label="Preparation stages">
-            <ol>
-              <li><button type="button" class="stage" id="stage-protonation" aria-current="step">1. Protonation</button></li>
-              <li><button type="button" class="stage" disabled>2. Sidechains &amp; rotamers</button></li>
-              <li><button type="button" class="stage" disabled>3. ALTLOCs &amp; clashes</button></li>
-              <li><button type="button" class="stage" disabled>4. Parametrize &amp; export</button></li>
-            </ol>
-          </nav>
-
-          <section class="stage-body" aria-labelledby="stage-protonation">
-            <h2>Protonation</h2>
+          <!-- Preparation stages: each card unlocks and opens when the one before it is done. -->
+          <div class="cards">
+          <details class="card" id="card-protonation" open>
+            <summary><span class="card-num">1</span><span class="card-title">Protonation</span><span class="card-status"></span></summary>
+            <div class="card-body">
             <p class="hint">Assigns hydrogens and titratable-residue states before the rest of the pipeline.</p>
 
             <fieldset>
@@ -151,12 +145,93 @@
               </div>
               <p class="hint">Click a row, or a residue in the viewer, to zoom to it.</p>
             </div>
-          </section>
+            </div>
+          </details>
+
+          <details class="card" id="card-sidechains" data-locked>
+            <summary><span class="card-num">2</span><span class="card-title">Sidechains &amp; rotamers</span><span class="card-status"></span></summary>
+            <div class="card-body">
+              <p class="hint">Rebuilds incomplete sidechains (REMARK 470) and missing internal segments (REMARK 465) from the deposited structure, then re-runs stage 1 on the result.</p>
+
+              <fieldset>
+                <legend>Engine</legend>
+                <label class="radio"><input type="radio" name="sc-engine" value="spruce" checked> Spruce (OpenEye)</label>
+                <label class="radio"><input type="radio" name="sc-engine" value="promod3"> ProMod3</label>
+                <label class="radio"><input type="radio" name="sc-engine" value="alphafold"> AlphaFold DB graft</label>
+              </fieldset>
+
+              <fieldset data-sc-engine="spruce">
+                <legend>Spruce options</legend>
+                <div class="pick-row">
+                  <button type="button" id="pick-oe-folder" class="secondary">Choose folder…</button>
+                  <span class="hint" id="pick-oe-note">Pick the folder with oe_license.txt (and the loop database, if you have it). It's searched a few levels down.</span>
+                </div>
+                <div class="field field-wide">
+                  <label for="oe-license">License file</label>
+                  <input id="oe-license" placeholder="Filled in when you choose a folder" spellcheck="false" autocomplete="off">
+                </div>
+                <p class="hint" id="oe-license-note"></p>
+                <div class="field field-wide">
+                  <label for="oe-loopdb">Loop database (optional)</label>
+                  <input id="oe-loopdb" placeholder="Filled in when you choose a folder" spellcheck="false" autocomplete="off">
+                </div>
+                <p class="hint">Spruce builds loops only with OpenEye's loop template database (a separate download). Without it, it rebuilds sidechains only.</p>
+              </fieldset>
+
+              <fieldset data-sc-engine="promod3" hidden>
+                <legend>ProMod3 options</legend>
+                <p class="hint">Models gaps against SEQRES with ProMod3's loop modelling, places sidechains from its rotamer library, then minimizes. Protein only: ligands and waters are carried over unchanged.</p>
+              </fieldset>
+
+              <fieldset data-sc-engine="alphafold" hidden>
+                <legend>AlphaFold options</legend>
+                <p class="hint">Looks up each chain's UniProt entry (PDBe SIFTS), fetches the AlphaFold DB model, and copies missing segments and atoms in after a local fit. Needs internet. Joins aren't minimized.</p>
+              </fieldset>
+
+              <label class="check"><input type="checkbox" id="sc-loops" checked> Model missing internal segments</label>
+              <p class="hint">Missing termini are left out: they are usually disordered tails.</p>
+
+              <button type="button" id="run-sidechains" disabled>Rebuild sidechains</button>
+              <p class="hint" id="sc-note"></p>
+
+              <div id="sc-results" hidden>
+                <h3>Rebuilt</h3>
+                <p class="hint" id="sc-summary"></p>
+                <div class="table-scroll">
+                  <table id="sc-table">
+                    <thead>
+                      <tr><th>Residue</th><th>Rebuilt</th><th>Size</th></tr>
+                    </thead>
+                    <tbody id="sc-built"></tbody>
+                  </table>
+                </div>
+                <p class="hint">Click a row to zoom to it.</p>
+                <p class="warn" id="sc-notes"></p>
+                <div class="downloads">
+                  <button type="button" id="dl-sc-pdb">Rebuilt + protonated PDB</button>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details class="card" id="card-altlocs" data-locked>
+            <summary><span class="card-num">3</span><span class="card-title">ALTLOCs &amp; clashes</span><span class="card-status"></span></summary>
+            <div class="card-body"><p class="hint">Coming soon.</p></div>
+          </details>
+
+          <details class="card" id="card-export" data-locked>
+            <summary><span class="card-num">4</span><span class="card-title">Parametrize &amp; export</span><span class="card-status"></span></summary>
+            <div class="card-body"><p class="hint">Coming soon.</p></div>
+          </details>
+          </div>
         </div>
         <div class="viewer-wrap">
           <div id="viewer"></div>
           <div class="viewer-bar">
             <span id="selection-info">Click a residue to inspect it.</span>
+            <label class="check" id="hydrogens-toggle" hidden>
+              <input type="checkbox" id="show-hydrogens" checked> Hydrogens
+            </label>
             <button type="button" id="reset-view">Reset view</button>
           </div>
         </div>

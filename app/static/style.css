@@ -80,28 +80,59 @@ main { flex: 1; padding: 16px 24px 24px; min-height: 0; }
   padding-right: 4px;
 }
 
-.stages ol { margin: 16px 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+/* Preparation stages as collapsible cards. Locked cards can't be opened
+   until the stage before them is done (app.js). */
+.cards { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 
-.stage {
-  width: 100%;
-  text-align: left;
-  color: #59636e;
-  background: none;
-  border: 1px solid transparent;
-}
-
-.stage:not(:disabled):hover { background: #eaeef2; }
-.stage[aria-current="step"] { color: #1f2328; font-weight: 600; background: #fff; border-color: #d8dee4; }
-.stage:disabled { opacity: 0.55; cursor: default; }
-
-.stage-body {
-  padding: 16px;
+.card {
   background: #fff;
   border: 1px solid #d8dee4;
   border-radius: 8px;
 }
 
-.stage-body h2 { margin: 0 0 4px; font-size: 16px; }
+.card > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+  user-select: none;
+}
+.card > summary::-webkit-details-marker { display: none; }
+.card > summary::after { content: "▸"; margin-left: 4px; color: #59636e; transition: transform 0.15s; }
+.card[open] > summary::after { transform: rotate(90deg); }
+.card[open] > summary { border-bottom: 1px solid #d8dee4; }
+
+.card-num {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  color: #fff;
+  background: #1f6feb;
+  border-radius: 50%;
+}
+.card-title { flex: 1; }
+.card-status { font-size: 12px; font-weight: 400; color: #59636e; }
+
+.card[data-done] .card-num { background: #1f883d; }
+.card[data-done] .card-num::before { content: "✓"; }
+.card[data-done] .card-num { font-size: 0; }
+.card[data-done] .card-num::before { font-size: 12px; }
+
+.card[data-locked] > summary { cursor: default; color: #8c959f; }
+.card[data-locked] .card-num { background: #d0d7de; }
+.card[data-locked] > summary::after { content: "🔒"; font-size: 11px; transform: none; }
+
+.card-body { padding: 14px 16px 16px; }
+
+.field-wide { flex-wrap: wrap; }
+.field.field-wide label, .field.field-wide input { flex: 1 1 100%; }
+
+#sc-results .table-scroll { margin-bottom: 4px; }
 
 .hint { margin: 0 0 12px; font-size: 13px; color: #59636e; }
 
@@ -147,18 +178,18 @@ legend { padding: 0 4px; font-size: 13px; font-weight: 600; color: #59636e; }
 #results { margin-top: 16px; }
 #results h3 { margin: 0 0 4px; font-size: 14px; }
 
-#pka-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-#pka-table th, #pka-table td { padding: 4px 6px; text-align: left; border-bottom: 1px solid #eaeef2; }
-#pka-table th { color: #59636e; font-weight: 600; }
-#pka-table td:nth-child(2), #pka-table td:nth-child(3) { font-variant-numeric: tabular-nums; }
+:is(#pka-table, #sc-table) { width: 100%; border-collapse: collapse; font-size: 13px; }
+:is(#pka-table, #sc-table) th, :is(#pka-table, #sc-table) td { padding: 4px 6px; text-align: left; border-bottom: 1px solid #eaeef2; }
+:is(#pka-table, #sc-table) th { color: #59636e; font-weight: 600; }
+:is(#pka-table, #sc-table) td:nth-child(2), :is(#pka-table, #sc-table) td:nth-child(3) { font-variant-numeric: tabular-nums; }
 #pka-table .borderline { background: #fff8c5; }
 
 /* About ten rows before it scrolls, with the header staying put. */
 .table-scroll { max-height: 260px; overflow-y: auto; border: 1px solid #eaeef2; border-radius: 6px; }
-#pka-table thead th { position: sticky; top: 0; background: #fff; box-shadow: inset 0 -1px 0 #d8dee4; }
-#pka-table tbody tr { cursor: pointer; }
-#pka-table tbody tr:hover { background: #eaeef2; }
-#pka-table tbody tr:focus-visible { outline: 2px solid #1f6feb; outline-offset: -2px; }
+:is(#pka-table, #sc-table) thead th { position: sticky; top: 0; background: #fff; box-shadow: inset 0 -1px 0 #d8dee4; }
+:is(#pka-table, #sc-table) tbody tr { cursor: pointer; }
+:is(#pka-table, #sc-table) tbody tr:hover { background: #eaeef2; }
+:is(#pka-table, #sc-table) tbody tr:focus-visible { outline: 2px solid #1f6feb; outline-offset: -2px; }
 
 .downloads { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .downloads button { background: #1f883d; }
@@ -169,3 +200,11 @@ legend { padding: 0 4px; font-size: 13px; font-weight: 600; color: #59636e; }
 .viewer-bar { display: flex; align-items: center; gap: 12px; }
 #selection-info { flex: 1; font-size: 13px; color: #59636e; }
 #reset-view { padding: 4px 10px; font-size: 13px; background: #6e7781; }
+
+#hydrogens-toggle { margin: 0; font-size: 13px; color: #59636e; white-space: nowrap; }
+#hydrogens-toggle[hidden] { display: none; }
+
+.pick-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.pick-row .hint { margin: 0; }
+button.secondary { flex: none; color: #1f2328; background: #f6f8fa; border: 1px solid #d0d7de; }
+button.secondary:hover { background: #eaeef2; }

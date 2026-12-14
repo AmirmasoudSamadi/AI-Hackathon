@@ -32,19 +32,45 @@ header { position: relative; }
 [data-theme="dark"] #status.error { color: #f85149; }
 [data-theme="dark"] .warn { color: #d29922; }
 
-[data-theme="dark"] .tab,
-[data-theme="dark"] .stage { color: #8d96a0; background: none; }
+[data-theme="dark"] .tab { color: #8d96a0; background: none; }
 [data-theme="dark"] .tab:hover,
 [data-theme="dark"] .tab[aria-selected="true"] { color: #e6edf3; }
 [data-theme="dark"] .tab[aria-selected="true"] { border-bottom-color: #2f81f7; }
 
-[data-theme="dark"] .stage:not(:disabled):hover { background: #21262d; }
-[data-theme="dark"] .stage[aria-current="step"] { color: #e6edf3; background: #161b22; border-color: #30363d; }
+[data-theme="dark"] .card[open] > summary { border-bottom-color: #30363d; }
+[data-theme="dark"] .card > summary::after,
+[data-theme="dark"] .card-status { color: #8d96a0; }
+[data-theme="dark"] .card-num { background: #2f81f7; }
+[data-theme="dark"] .card[data-done] .card-num { background: #238636; }
+[data-theme="dark"] .card[data-locked] > summary { color: #6e7681; }
+[data-theme="dark"] .card[data-locked] .card-num { background: #30363d; }
 
-[data-theme="dark"] .stage-body,
+[data-theme="dark"] .card,
 [data-theme="dark"] #viewer { background: #161b22; border-color: #30363d; }
 
 [data-theme="dark"] fieldset { border-color: #30363d; }
 
+/* pKa results table */
+[data-theme="dark"] .table-scroll { border-color: #30363d; }
+[data-theme="dark"] :is(#pka-table, #sc-table) th,
+[data-theme="dark"] :is(#pka-table, #sc-table) td { border-bottom-color: #21262d; }
+[data-theme="dark"] :is(#pka-table, #sc-table) th { color: #8d96a0; }
+[data-theme="dark"] :is(#pka-table, #sc-table) thead th { background: #161b22; box-shadow: inset 0 -1px 0 #30363d; }
+/* Borderline rows: a muted amber tint with an amber edge, instead of the
+   pale yellow that washes out light text. */
+[data-theme="dark"] #pka-table .borderline { background: rgba(187, 128, 9, 0.18); box-shadow: inset 3px 0 0 #d29922; }
+[data-theme="dark"] #pka-table .borderline td { color: #f0d58a; }
+[data-theme="dark"] :is(#pka-table, #sc-table) tbody tr:hover { background: #21262d; }
+[data-theme="dark"] #pka-table .borderline:hover { background: rgba(187, 128, 9, 0.3); }
+[data-theme="dark"] :is(#pka-table, #sc-table) tbody tr:focus-visible { outline-color: #2f81f7; }
+
+[data-theme="dark"] #selection-info { color: #8d96a0; }
+[data-theme="dark"] .downloads button { background: #238636; }
+[data-theme="dark"] .downloads button:disabled { background: #30363d; color: #6e7681; }
+[data-theme="dark"] #reset-view { background: #30363d; }
+
 [data-theme="dark"] #theme-toggle { color: #8d96a0; border-color: #30363d; }
 [data-theme="dark"] #theme-toggle:hover { color: #e6edf3; }
+
+[data-theme="dark"] button.secondary { color: #e6edf3; background: #21262d; border-color: #30363d; }
+[data-theme="dark"] button.secondary:hover { background: #30363d; }

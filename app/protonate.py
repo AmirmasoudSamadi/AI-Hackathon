@@ -36,6 +36,23 @@ def ligand_names(text):
     return names
 
 
+# Secondary-structure records: PDB2PQR drops them, so the viewer would draw a
+# prepared structure as one long loop. Carry them over to its output.
+SS_RECORDS = ("HELIX ", "SHEET ", "SSBOND")
+
+
+def carry_ss_records(source, prepared):
+    records = [ln for ln in source.splitlines() if ln.startswith(SS_RECORDS)]
+    if not records:
+        return prepared
+    lines = prepared.splitlines()
+    # They belong before the coordinates.
+    for i, line in enumerate(lines):
+        if line.startswith(("ATOM", "HETATM", "MODEL")):
+            return "\n".join(lines[:i] + records + lines[i:]) + "\n"
+    return prepared
+
+
 def strip_hetatm(pdb_text):
     keep = [ln for ln in pdb_text.splitlines() if not ln.startswith(("HETATM", "ANISOU"))]
     return "\n".join(keep) + "\n"
@@ -135,6 +152,7 @@ def main():
         dropped = []
         try:
             structure, pqr_text = run_pdb2pqr(pdb_path, work, ph, force_field, keep_protons)
+            structure = carry_ss_records(request["pdb"], structure)
         except Exception as err:
             # The pKa values are still worth returning without the structure.
             warning = str(err)

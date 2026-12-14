@@ -14,17 +14,56 @@ function setStatus(text, isError = false) {
 let currentId = null;
 
 let model = null;
+// Hydrogens are only worth drawing once a structure has been protonated.
+let showHydrogens = false;
+
+// Cartoon colours by secondary structure, as the RCSB viewer draws them.
+const SS_COLORS = { h: "#e8503a", s: "#efc93d", c: "#9aa4ae" };
+
+// Styles the current pick adds on top of the base ones, kept so a hover can be
+// painted and wiped without recomputing the whole neighbourhood.
+let selectionStyles = [];
+
+function noHydrogens(selection) {
+  if (showHydrogens) return selection;
+  const not = { ...(selection.not || {}), elem: "H" };
+  return { ...selection, not };
+}
+
+function baseStyles() {
+  viewer.setStyle({}, { cartoon: { colorfunc: (atom) => SS_COLORS[atom.ss] || SS_COLORS.c } });
+  viewer.setStyle(noHydrogens({ hetflag: true, not: { resn: ["HOH", "WAT"] } }),
+                  { stick: { colorscheme: "greenCarbon" } });
+}
+
+// Base styles, then the pick, then the hovered residue on top.
+function paint(hovered) {
+  baseStyles();
+  for (const { selection, style } of selectionStyles) viewer.addStyle(selection, style);
+  if (hovered) viewer.addStyle(noHydrogens(hovered), HOVER_STYLE);
+  viewer.render();
+}
+
+function resetView() {
+  clearSelection();
+  baseStyles();
+  viewer.zoomTo();
+  viewer.render();
+}
 
 function show(structure) {
   viewer.clear();
   clearSelection();
-  model = viewer.addModel(structure.data, structure.format);
-  // Protein as a rainbow cartoon, ligands as sticks, waters hidden.
-  viewer.setStyle({}, { cartoon: { color: "spectrum" } });
-  viewer.setStyle({ hetflag: true, not: { resn: ["HOH", "WAT"] } }, { stick: { colorscheme: "greenCarbon" } });
+  // keepH: 3Dmol drops hydrogens from PDB files unless asked not to, which
+  // would throw away everything the protonation step just added.
+  model = viewer.addModel(structure.data, structure.format, { keepH: true });
+  // Protein coloured by secondary structure, ligands as sticks, waters hidden.
+  baseStyles();
+  // Mark atoms clickable before rendering: the flags only reach the renderer
+  // on the next draw, so hover and click stay dead if this comes after it.
+  makeClickable();
   viewer.zoomTo();
   viewer.render();
-  makeClickable();
 }
 
 const NO_SERVER =
@@ -46,6 +85,7 @@ async function load(pdbId) {
     show(body);
     currentId = body.id;
     if (typeof refreshRunButton === "function") refreshRunButton();
+    if (typeof resetStages === "function") resetStages();
     setStatus(body.title ? `${body.id}: ${body.title}` : body.id);
     history.replaceState(null, "", `?id=${body.id}${location.hash}`);
   } catch (err) {
@@ -231,6 +271,17 @@ function showResults(body) {
   results.hidden = false;
 }
 
+// Stage 1's settings. Stage 2 sends them too, to re-protonate what it rebuilds.
+function protonationSettings() {
+  return {
+    engine: currentEngine(),
+    ph: parseFloat(document.getElementById("ph").value),
+    keepProtons: document.getElementById("propka-keep-protons").checked,
+    includeHetatm: document.getElementById("propka-hetatm").checked,
+    forceField: ffSelect.value,
+  };
+}
+
 async function runProtonation() {
   runButton.disabled = true;
   setStatus(`Protonating ${currentId} with PROPKA…`);
@@ -238,22 +289,19 @@ async function runProtonation() {
     const resp = await fetch("/api/protonate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: currentId,
-        engine: currentEngine(),
-        ph: parseFloat(document.getElementById("ph").value),
-        keepProtons: document.getElementById("propka-keep-protons").checked,
-        includeHetatm: document.getElementById("propka-hetatm").checked,
-        forceField: ffSelect.value,
-      }),
+      body: JSON.stringify({ id: currentId, ...protonationSettings() }),
     });
     const body = await resp.json();
     if (!resp.ok) throw new Error(body.error || `HTTP ${resp.status}`);
     showResults(body);
     if (body.structure) {
+      // The prepared structure has hydrogens; the deposited one usually doesn't.
+      showHydrogens = document.getElementById("show-hydrogens").checked;
+      document.getElementById("hydrogens-toggle").hidden = false;
       // Show the protonated structure in place of the downloaded one.
       show({ data: body.structure, format: "pdb" });
       setStatus(`${body.id}: protonated at pH ${body.ph} (${body.forceField})`);
+      completeStage("protonation", `pH ${body.ph} · ${body.groups.length} groups`);
     } else {
       setStatus(`${body.id}: pKa values only. ${body.warning || ""}`.trim(), true);
     }
@@ -279,12 +327,17 @@ const resetViewButton = document.getElementById("reset-view");
 const HBOND_MIN = 2.4;
 const HBOND_MAX = 3.5;
 const POLAR = new Set(["N", "O", "S"]);
+// Around a picked residue, show sidechains and waters this close (Å).
+const NEAR = 5;
+const WATER = ["HOH", "WAT", "DOD"];
+const BACKBONE = ["N", "C", "O", "H", "OXT"];
 
 let selected = null;
 let hoverLabel = null;
 
 function clearSelection() {
   selected = null;
+  selectionStyles = [];
   viewer.removeAllShapes();
   viewer.removeAllLabels();
   hoverLabel = null;
@@ -317,6 +370,13 @@ function hydrogenBonds(atoms, chain, resi) {
   return bonds.sort((a, b) => a.d - b.d);
 }
 
+// Record a style the pick adds, so a hover can repaint without losing it.
+function addSelectionStyle(selection, style) {
+  const withoutH = noHydrogens(selection);
+  selectionStyles.push({ selection: withoutH, style });
+  viewer.addStyle(withoutH, style);
+}
+
 function focusResidue(chain, resi) {
   if (!model) return;
   viewer.removeAllShapes();
@@ -325,13 +385,34 @@ function focusResidue(chain, resi) {
 
   const selection = { chain, resi };
   // Redraw the base styles so the previous pick goes back to normal.
-  viewer.setStyle({}, { cartoon: { color: "spectrum" } });
-  viewer.setStyle({ hetflag: true, not: { resn: ["HOH", "WAT"] } }, { stick: { colorscheme: "greenCarbon" } });
-  viewer.addStyle(selection, { stick: { colorscheme: "yellowCarbon", radius: 0.2 } });
+  selectionStyles = [];
+  baseStyles();
 
   const atoms = viewer.selectedAtoms({});
   const picked = atoms.find((a) => a.resi === resi && (a.chain || "A") === chain);
   const bonds = hydrogenBonds(atoms, chain, resi);
+
+  // Neighbourhood: residues with any atom within NEAR Å of the picked one.
+  // Their sidechains show as thin grey sticks; crystallographic waters as
+  // small red spheres, as on the RCSB page.
+  const mine = atoms.filter((a) => a.resi === resi && (a.chain || "A") === chain);
+  const near = new Map();
+  for (const a of atoms) {
+    const key = residueKey(a);
+    if (near.has(key) || (a.resi === resi && (a.chain || "A") === chain)) continue;
+    if (mine.some((m) => distance(a, m) <= NEAR)) near.set(key, a);
+  }
+  let waters = 0;
+  for (const a of near.values()) {
+    const sel = { chain: a.chain, resi: a.resi };
+    if (WATER.includes(a.resn)) {
+      addSelectionStyle(sel, { sphere: { color: "red", radius: 0.35 } });
+      waters++;
+    } else if (!a.hetflag) {
+      // Sidechain plus CA, so the stick meets the cartoon.
+      addSelectionStyle({ ...sel, not: { atom: BACKBONE } }, { stick: { radius: 0.12 } });
+    }
+  }
 
   for (const bond of bonds) {
     viewer.addCylinder({
@@ -348,45 +429,88 @@ function focusResidue(chain, resi) {
       fontSize: 10, backgroundOpacity: 0.6, backgroundColor: "black", fontColor: "white",
     });
     // Show the partner residue so the network is readable, not just lines.
-    viewer.addStyle({ chain: bond.to.chain || "A", resi: bond.to.resi },
-                    { stick: { colorscheme: "cyanCarbon", radius: 0.12 } });
+    // Waters are already drawn as spheres.
+    if (!WATER.includes(bond.to.resn)) {
+      addSelectionStyle({ chain: bond.to.chain, resi: bond.to.resi },
+                        { stick: { colorscheme: "cyanCarbon", radius: 0.12 } });
+    }
   }
 
-  viewer.zoomTo(selection);
+  // The picked residue last, thicker and yellow, so it stands out.
+  addSelectionStyle(selection, { stick: { colorscheme: "yellowCarbon", radius: 0.2 } });
+
+  // Frame the whole neighbourhood, not just the picked residue.
+  // zoomTo fits the atoms edge to edge, so back off a little for context.
+  viewer.zoomTo({ byres: true, within: { distance: NEAR, sel: selection } });
+  viewer.zoom(0.75);
   viewer.render();
 
   selected = { chain, resi };
   const name = picked ? picked.resn : "?";
   const partners = [...new Set(bonds.map((b) => `${b.to.resn} ${b.to.resi}`))];
-  selectionInfo.textContent = partners.length
+  const waterNote = waters ? ` · ${waters} water${waters > 1 ? "s" : ""} within ${NEAR} Å` : "";
+  selectionInfo.textContent = (partners.length
     ? `${name} ${resi} ${chain} — ${bonds.length} polar contacts: ${partners.slice(0, 6).join(", ")}`
-    : `${name} ${resi} ${chain} — no polar contacts within ${HBOND_MAX} Å`;
+    : `${name} ${resi} ${chain} — no polar contacts within ${HBOND_MAX} Å`) + waterNote;
 }
 
+// A translucent fat stick over the hovered residue reads as an outline around
+// it, which is how the RCSB viewer marks what you're about to click.
+const HOVER_STYLE = { stick: { radius: 0.35, color: "#58a6ff", opacity: 0.45 } };
+// A click that moved this far (px) was a drag to rotate, not a pick.
+const DRAG_SLOP = 5;
+
+let hovered = null;
+
 function makeClickable() {
-  viewer.setClickable({}, true, (atom) => focusResidue(atom.chain || "A", atom.resi));
+  viewer.setClickable({}, true, (atom) => {
+    pickedAt = Date.now();
+    focusResidue(atom.chain || "A", atom.resi);
+  });
   viewer.setHoverable({}, true,
     (atom) => {
+      const key = `${atom.chain || "A"}:${atom.resi}`;
+      if (hovered === key) return;
+      hovered = key;
       if (hoverLabel) viewer.removeLabel(hoverLabel);
       hoverLabel = viewer.addLabel(`${atom.resn} ${atom.resi}${atom.chain ? " " + atom.chain : ""}`, {
         position: atom, fontSize: 11, backgroundOpacity: 0.7, inFront: true,
       });
-      viewer.render();
+      paint({ chain: atom.chain || "A", resi: atom.resi });
     },
     () => {
+      hovered = null;
       if (hoverLabel) viewer.removeLabel(hoverLabel);
       hoverLabel = null;
-      viewer.render();
+      paint(null);
     });
 }
 
+// Clicking empty space zooms back out. 3Dmol only reports clicks on atoms, so
+// watch the container too: a click there with no atom pick just before it hit
+// the background.
+let pickedAt = 0;
+const viewerElement = document.getElementById("viewer");
+let pressedAt = null;
+
+viewerElement.addEventListener("mousedown", (event) => {
+  pressedAt = { x: event.clientX, y: event.clientY };
+});
+
+viewerElement.addEventListener("mouseup", (event) => {
+  const start = pressedAt;
+  pressedAt = null;
+  if (!start || !model) return;
+  if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > DRAG_SLOP) return;
+  // Let 3Dmol's own pick handler run first; if it did, it set pickedAt.
+  setTimeout(() => {
+    if (Date.now() - pickedAt > 200) resetView();
+  }, 0);
+});
+
 resetViewButton.addEventListener("click", () => {
   if (!model) return;
-  clearSelection();
-  viewer.setStyle({}, { cartoon: { color: "spectrum" } });
-  viewer.setStyle({ hetflag: true, not: { resn: ["HOH", "WAT"] } }, { stick: { colorscheme: "greenCarbon" } });
-  viewer.zoomTo();
-  viewer.render();
+  resetView();
 });
 
 document.getElementById("dl-pdb").addEventListener("click", () => {
@@ -394,4 +518,257 @@ document.getElementById("dl-pdb").addEventListener("click", () => {
 });
 document.getElementById("dl-pqr").addEventListener("click", () => {
   if (prepared.pqr) download(prepared.pqr, `${prepared.id}_pH${prepared.ph}.pqr`);
+});
+
+// --- Stage cards -------------------------------------------------------------
+// One card per preparation stage. A locked card can't be opened; finishing a
+// stage unlocks and opens the next one.
+
+const cards = [...document.querySelectorAll(".cards > .card")];
+
+for (const card of cards) {
+  card.querySelector("summary").addEventListener("click", (event) => {
+    if (card.hasAttribute("data-locked")) event.preventDefault();
+  });
+}
+
+function stageCard(id) {
+  return document.getElementById(`card-${id}`);
+}
+
+function completeStage(id, statusText) {
+  const index = cards.indexOf(stageCard(id));
+  const card = cards[index];
+  card.setAttribute("data-done", "");
+  card.querySelector(".card-status").textContent = statusText;
+  // Later stages worked on the old result: they need running again.
+  for (const later of cards.slice(index + 1)) {
+    later.removeAttribute("data-done");
+    later.querySelector(".card-status").textContent = "";
+  }
+  const next = cards[index + 1];
+  if (next && next.hasAttribute("data-locked")) {
+    next.removeAttribute("data-locked");
+    card.open = false;
+    next.open = true;
+    next.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  if (typeof refreshScButton === "function") refreshScButton();
+}
+
+function resetStages() {
+  cards.forEach((card, i) => {
+    card.removeAttribute("data-done");
+    card.querySelector(".card-status").textContent = "";
+    card.toggleAttribute("data-locked", i > 0);
+    card.open = i === 0;
+  });
+  document.getElementById("sc-results").hidden = true;
+}
+
+// --- Stage 2: sidechains & missing segments ----------------------------------
+
+const scButton = document.getElementById("run-sidechains");
+const scNote = document.getElementById("sc-note");
+const scLoops = document.getElementById("sc-loops");
+const licenseInput = document.getElementById("oe-license");
+const licenseNote = document.getElementById("oe-license-note");
+const loopDbInput = document.getElementById("oe-loopdb");
+const scEngineRadios = document.querySelectorAll('input[name="sc-engine"]');
+const ENGINE_NAMES = { spruce: "Spruce", promod3: "ProMod3", alphafold: "AlphaFold DB" };
+
+let engineInfo = null; // from /api/engines: what's installed, where the license is
+let rebuilt = null;    // last stage-2 result
+
+function currentScEngine() {
+  return document.querySelector('input[name="sc-engine"]:checked').value;
+}
+
+function refreshScButton() {
+  const engine = currentScEngine();
+  for (const box of document.querySelectorAll("[data-sc-engine]")) {
+    box.hidden = box.dataset.scEngine !== engine;
+  }
+  const info = engineInfo && engineInfo[engine];
+  let problem = null;
+  if (!currentId || !stageCard("protonation").hasAttribute("data-done")) problem = "Finish protonation first.";
+  else if (info && !info.installed) problem = `${ENGINE_NAMES[engine]} isn't installed on the server.`;
+  else if (engine === "spruce" && !licenseInput.value.trim()) problem = "Locate your OpenEye license file first.";
+  scButton.disabled = Boolean(problem);
+  scNote.textContent = problem || `Runs ${ENGINE_NAMES[engine]} on ${currentId}, then protonation again with stage 1's settings.`;
+}
+
+function describeLicense() {
+  const auto = engineInfo && engineInfo.spruce.license;
+  const typed = licenseInput.value.trim();
+  if (!typed) {
+    licenseNote.textContent = "Not found automatically. Find oe_license.txt on your computer and paste its full path.";
+    licenseNote.className = "warn";
+  } else if (typed === auto) {
+    licenseNote.textContent = "Found automatically (OE_LICENSE or your home folder).";
+    licenseNote.className = "hint";
+  } else {
+    licenseNote.textContent = "The server checks this path when you run Spruce.";
+    licenseNote.className = "hint";
+  }
+}
+
+async function loadEngines() {
+  try {
+    engineInfo = await (await fetch("/api/engines")).json();
+  } catch {
+    return; // server down: load() already says so
+  }
+  for (const radio of scEngineRadios) {
+    const info = engineInfo[radio.value];
+    if (info && !info.installed) {
+      radio.disabled = true;
+      radio.parentElement.append(" (not installed)");
+    }
+  }
+  licenseInput.value = localStorage.getItem("oeLicense") || engineInfo.spruce.license || "";
+  loopDbInput.value = localStorage.getItem("oeLoopDb") || "";
+  describeLicense();
+  refreshScButton();
+}
+
+licenseInput.addEventListener("input", () => {
+  localStorage.setItem("oeLicense", licenseInput.value.trim());
+  describeLicense();
+  refreshScButton();
+});
+loopDbInput.addEventListener("input", () => localStorage.setItem("oeLoopDb", loopDbInput.value.trim()));
+
+// A page can't read real paths from a file picker, so the (local) server
+// opens the system's folder dialog and searches the chosen folder for us.
+const pickButton = document.getElementById("pick-oe-folder");
+const pickNote = document.getElementById("pick-oe-note");
+
+pickButton.addEventListener("click", async () => {
+  pickButton.disabled = true;
+  pickNote.textContent = "Choose a folder in the dialog that just opened (it may be behind this window).";
+  pickNote.className = "hint";
+  try {
+    const resp = await fetch("/api/pick-folder", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+    });
+    const body = await resp.json();
+    if (!resp.ok) throw new Error(body.error || `HTTP ${resp.status}`);
+    if (body.cancelled) {
+      pickNote.textContent = "No folder chosen.";
+      return;
+    }
+    const found = [];
+    if (body.license) {
+      licenseInput.value = body.license;
+      localStorage.setItem("oeLicense", body.license);
+      found.push("license");
+    }
+    if (body.loopDb) {
+      loopDbInput.value = body.loopDb;
+      localStorage.setItem("oeLoopDb", body.loopDb);
+      found.push("loop database");
+    }
+    pickNote.textContent = found.length
+      ? `Found the ${found.join(" and ")} in ${body.folder}.`
+      : `No license or loop database in ${body.folder}. Try another folder.`;
+    pickNote.className = found.length ? "hint" : "warn";
+    describeLicense();
+    refreshScButton();
+  } catch (err) {
+    pickNote.textContent = err.message;
+    pickNote.className = "warn";
+  } finally {
+    pickButton.disabled = false;
+  }
+});
+for (const radio of scEngineRadios) radio.addEventListener("change", refreshScButton);
+
+function showRebuilt(body) {
+  rebuilt = body;
+  const loops = body.built.loops;
+  const residues = loops.reduce((n, l) => n + l.to - l.from + 1, 0);
+  document.getElementById("sc-summary").textContent =
+    `${body.missing.partial} incomplete sidechains, ${body.missing.gaps} internal gaps ` +
+    `(${body.missing.gapResidues} residues) in the deposited file. ` +
+    `${loops.length} of ${body.missing.gaps} gaps closed.`;
+
+  // Same behaviour as the pKa table: click or Enter zooms to the residue.
+  const rows = document.getElementById("sc-built");
+  rows.replaceChildren();
+  const add = (cells, chain, resi) => {
+    const row = rows.insertRow();
+    row.tabIndex = 0;
+    row.addEventListener("click", () => focusResidue(chain, resi));
+    row.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        focusResidue(chain, resi);
+      }
+    });
+    for (const text of cells) row.insertCell().textContent = text;
+  };
+  for (const l of loops) {
+    const n = l.to - l.from + 1;
+    add([`${l.chain} ${l.from}–${l.to}`, "Segment", `${n} residue${n > 1 ? "s" : ""}`], l.chain, l.from);
+  }
+  for (const s of body.built.sidechains) {
+    const [resn, resi, chain] = s.split(" ");
+    add([`${resn} ${resi} ${chain}`, "Sidechain", "1 residue"], chain, Number(resi));
+  }
+  document.getElementById("sc-notes").textContent = body.notes.join(" ");
+  document.getElementById("sc-results").hidden = false;
+  return { loops: loops.length, residues };
+}
+
+async function runSidechains() {
+  const engine = currentScEngine();
+  scButton.disabled = true;
+  setStatus(`Rebuilding ${currentId} with ${ENGINE_NAMES[engine]}…`);
+  try {
+    const resp = await fetch("/api/sidechains", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: currentId,
+        engine,
+        loops: scLoops.checked,
+        licensePath: licenseInput.value.trim(),
+        loopDb: loopDbInput.value.trim(),
+        protonation: protonationSettings(),
+      }),
+    });
+    const body = await resp.json();
+    if (!resp.ok) throw new Error(body.error || `HTTP ${resp.status}`);
+    const counts = showRebuilt(body);
+    if (body.protonation && body.protonation.structure) {
+      showResults(body.protonation); // pKa table and downloads for the rebuilt model
+      show({ data: body.protonation.structure, format: "pdb" });
+    } else {
+      show({ data: body.structure, format: "pdb" });
+    }
+    setStatus(`${body.id}: rebuilt with ${ENGINE_NAMES[engine]}` +
+      (counts.loops ? `, ${counts.residues} residues added` : ""));
+    completeStage("sidechains", `${ENGINE_NAMES[engine]} · ${counts.loops} segments`);
+  } catch (err) {
+    setStatus(err.message, true);
+  } finally {
+    refreshScButton();
+  }
+}
+
+scButton.addEventListener("click", runSidechains);
+document.getElementById("dl-sc-pdb").addEventListener("click", () => {
+  if (!rebuilt) return;
+  const text = (rebuilt.protonation && rebuilt.protonation.structure) || rebuilt.structure;
+  download(text, `${rebuilt.id}_rebuilt.pdb`);
+});
+
+loadEngines();
+
+// Hydrogens clutter a crowded site, so they can be turned off again.
+document.getElementById("show-hydrogens").addEventListener("change", (event) => {
+  showHydrogens = event.target.checked;
+  if (selected) focusResidue(selected.chain, selected.resi);
+  else paint(null);
 });
