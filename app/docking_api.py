@@ -119,7 +119,7 @@ def start(request):
         job = uuid.uuid4().hex
         path = ROOT / job
         path.mkdir()
-        write_json(path / "status.json", {"status": "running", "message": "Queued on this Mac…"})
+        write_json(path / "status.json", {"status": "running", "message": "Queued for docking or parameterization…"})
         PENDING.add(job)
         POOL.submit(_execute, path, payload)
     return job

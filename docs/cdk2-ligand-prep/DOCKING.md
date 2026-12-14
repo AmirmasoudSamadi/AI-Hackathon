@@ -60,7 +60,7 @@ These jobs are local to that server session; download the files you need.
 ## Export and parameterize
 
 The docked pose exports ligand SDF (with bond order and stereochemistry),
-ligand MOL2 (coordinates), receptor PDB, complex PDB, and docking metrics.
+ligand PDB and MOL2 (coordinates), receptor PDB, complex PDB, and docking metrics.
 The PDB should not be used by itself to infer ligand chemistry.
 
 For a selected pose, **Parameterize and validate** uses AmberTools to make a
@@ -80,3 +80,19 @@ For a native CHARMM workflow, generate and validate ligand RTF/PRM with a
 CHARMM-compatible parameterizer and prepare the complex in that force field.
 MD production, equilibration, and experimental pose validation are outside
 the workflow.
+
+## Demonstration
+
+The neutral L3 input docked by both approaches on all three receptors. On
+9GP3 the unrestricted pocket pose scored −8.40 kcal/mol with a shared-core
+RMSD of 5.61 Å, whereas the template-refined pose scored −5.15 kcal/mol
+with a shared-core RMSD of 2.29 Å. Neither had a protein–ligand heavy-atom
+overlap below 2 Å. The 7.36 Å difference between the poses shows why both
+the score and crystal overlay matter.
+
+A single 9GP3 run accepted both neutral L3 and its imidazolate as separate
+candidates, preserving each input's formal charge. The neutral template
+pose completed AM1-BCC parameterization and produced a 71,145-atom
+solvated system. OpenMM completed restrained initial relaxation and
+reloaded the relaxed restart successfully. This demonstration does not
+assign the preferred protonation state.

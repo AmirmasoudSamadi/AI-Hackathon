@@ -222,6 +222,7 @@ def write_pose(mol, conf_id, receptor, folder, metrics):
     protein = receptor["protein"].read_text()
     (folder / "receptor.pdb").write_text(protein)
     ligand_block = Chem.MolToPDBBlock(mol, confId=conf_id)
+    (folder / "ligand.pdb").write_text(ligand_block)
     offset = max(int(line[6:11]) for line in protein.splitlines() if line.startswith(("ATOM  ", "TER   ")))
     ligand_lines = []
     for line in ligand_block.splitlines():

@@ -128,7 +128,7 @@ def prepare(request, path):
     method = request["charge_method"]
     folder = path / pose
     folder.mkdir()
-    for filename in ("ligand.sdf", "receptor.pdb", "complex.pdb", "pose.json", "vina.log", "reference.sdf"):
+    for filename in ("ligand.sdf", "ligand.pdb", "receptor.pdb", "complex.pdb", "pose.json", "vina.log", "reference.sdf"):
         shutil.copy2(source / filename, folder)
     ligand, = list(Chem.SDMolSupplier(str(folder / "ligand.sdf"), removeHs=False))
     if ligand is None:
@@ -185,7 +185,7 @@ For a CHARMM/CGenFF workflow, use the ligand.sdf or ligand.mol2 and the receptor
 as structural inputs. Generate and validate CHARMM-compatible ligand RTF/PRM separately.
 The supplied GAFF2 MOL2/FRCMOD and Amber topology are for the Amber/OpenMM workflow.
 """)
-    files = ("README.txt", "ligand.sdf", "ligand.mol2", "ligand.frcmod", "ligand.lib",
+    files = ("README.txt", "ligand.sdf", "ligand.pdb", "ligand.mol2", "ligand.frcmod", "ligand.lib",
              "reference.sdf", "receptor.pdb", "receptor_for_leap.pdb", "complex.pdb", "complex_unsolvated.pdb",
              "complex.prmtop", "complex.rst7", "complex_relaxed.rst7", "system.xml", "run_openmm.py", "leap.in",
              "antechamber.log", "parmchk2.log", "tleap.log", "pose.json", "vina.log")

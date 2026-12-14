@@ -67,6 +67,7 @@
     get("dock-prep-files").replaceChildren();
     message("dock-prep-status", "");
     download(files, dockJob, pose.pose, "ligand.sdf", "Ligand SDF");
+    download(files, dockJob, pose.pose, "ligand.pdb", "Ligand PDB");
     download(files, dockJob, pose.pose, "ligand.mol2", "Ligand MOL2 (coordinates)");
     download(files, dockJob, pose.pose, "complex.pdb", "Complex PDB");
     download(files, dockJob, pose.pose, "receptor.pdb", "Receptor PDB");
@@ -137,7 +138,7 @@
       }
       get("dock-results").hidden = false;
       get("dock-warnings").textContent = result.warnings.join(" ");
-      message("dock-status", `${result.poses.length} representative poses. Compare the top-ranked pose for each candidate.`);
+      message("dock-status", `${result.poses.length} representative ${result.poses.length === 1 ? "pose" : "poses"}. Compare the top-ranked pose for each candidate.`);
       rows.querySelector("button")?.click();
     } catch (error) {
       message("dock-status", error.message, true);
