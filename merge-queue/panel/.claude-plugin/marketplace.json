@@ -1,0 +1,13 @@
+{
+  "name": "team-tools",
+  "description": "Tools for the hackathon team repo",
+  "owner": {
+    "name": "Hackathon organizers"
+  },
+  "plugins": [
+    {
+      "name": "merge-queue-panel",
+      "source": "./"
+    }
+  ]
+}

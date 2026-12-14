@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Refuse pushes to main unless you hold the merge-queue turn.
+# Turned on per clone by: merge-queue/queue.sh setup
+# Emergency bypass (e.g. organizers): QUEUE_OVERRIDE=1 git push ...
+remote="$1"
+root="$(git rev-parse --show-toplevel)"
+main="${MAIN_BRANCH:-}"
+if [ -z "$main" ]; then
+  main="$(git symbolic-ref --quiet --short "refs/remotes/$remote/HEAD" 2>/dev/null)"
+  main="${main#"$remote/"}"
+  [ -n "$main" ] || main=main
+fi
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$remote_ref" = "refs/heads/$main" ] || continue
+  if [ "${QUEUE_OVERRIDE:-}" = 1 ]; then
+    echo "pre-push: QUEUE_OVERRIDE=1, pushing to $main without checking the queue." >&2
+    continue
+  fi
+  if ! "$root/merge-queue/queue.sh" turn >/dev/null 2>&1 </dev/null; then
+    echo "" >&2
+    echo "Push to $main refused: it is not your turn in the merge queue." >&2
+    echo "  Join the queue:   merge-queue/queue.sh join   (or /commit in Claude)" >&2
+    echo "  Check the queue:  merge-queue/queue.sh status" >&2
+    echo "" >&2
+    exit 1
+  fi
+done
+exit 0

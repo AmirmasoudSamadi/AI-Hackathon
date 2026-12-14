@@ -1,0 +1,8 @@
+Prepare the structure 1O6O for MD.
+
+Challenge: The structure is highly charged (around -19). Most standard solvation
+codes (OpenFE / gmx solvate) use an add-then-neutralize approach, which results 
+in too many ions in the system. There are alternative methods that would reduce
+the number of ions if the solute is highly charged, some are implemented in
+https://github.com/IAlibay/saltpy. Integrating different methods for adding
+salt would be a good addition for an MD prep tool.

@@ -1,0 +1,22 @@
+Set up the following proteins using Spruce: 6V01 and 8J01. They are apo structures.
+
+As a next step, dock those ligands against both structures:
+- CCCCCCOC(=O)NC(=N)C1=CC=C(C=C1)NCC2=NC3=C(N2C)C=CC(=C3)C(=O)N(CCC(=O)OCC)C4=CC=CC=N4 dabigatran_etexilate
+- COC1=CC=CC=C1OCCNCC(COC2=CC=CC3=C2C4=CC=CC=C4N3)O carvedilol
+- C1CC2=C(C=CC(=C2)F)OC1C(CNCC(C3CCC4=C(O3)C=CC(=C4)F)O)O nebivolol
+
+Both protein structures fail with Spruce and contain clashes that need to be resolve. The structures may 
+also contain other bugs, such as wrong partial charges or residue identifiers.
+
+The protein preparation needs to make sure to:
+- Weed out low confidence regions and use the rest to build
+- Build out all sidechains, recognize issues like Tyrosine being labeled as Phenylalanine, or a wrong 
+  Histidine protonation state, etc.
+- Resolve sidechain clashes with Dunbrack or other rotamer library
+- Resolve ALTLOCs
+- Parametrize without any issue with ff14sb
+
+A nice add-on would be visualizing structural elements described in the paper (linked to a PDB) such as
+"Domain XXX", which are specific for a protein class, in the 3D viewer. Also, a visualization of 
+structure confidence would be helpful (either as color-coded B-factors, or if the structure is from AF
+then as pLDDT).

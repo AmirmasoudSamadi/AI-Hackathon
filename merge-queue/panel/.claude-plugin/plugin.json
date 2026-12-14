@@ -1,0 +1,8 @@
+{
+  "name": "merge-queue-panel",
+  "version": "1.0.0",
+  "description": "Side panel in the Claude desktop app showing the team's merge queue and recent commits on main",
+  "author": { "name": "Hackathon organizers" },
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}

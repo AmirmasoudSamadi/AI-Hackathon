@@ -1,0 +1,15 @@
+Task: Prepare inputs for these protein-ligand systems for OpenMM simulations. There are three reference 
+receptors of CDK2 with a co-crystallized ligand, and each new ligand should be superimposed with the 
+closest matching co-crystallized ligand.
+
+Proteins: 9GNO, 9GOP, 9GP3
+Ligands:
+CC[C@@H]([C@@H](C)O)Nc1nc(c2c(n1)n(cn2)CC)Nc3cc(nn3C)S(=O)(=O)C
+CC[C@@H]([C@@H](C)O)Nc1nc(c2ncc(n2n1)Br)Nc3cc(nn3C)S(=O)(=O)C
+CC[C@@H]([C@@H](C)O)Nc1nc(c2c(n1)n(cn2)CC)N[C@H]3CCN(C3)S(=O)(=O)c4[nH]ccn4
+CC[C@@H]([C@@H](C)O)Nc1nc(c2c(n1)n(cn2)CC)N[C@H]3CCN(C3)S(=O)(=O)c4[nH]c(cn4)C
+
+Challenge: Protonation states are tricky for these molecules. Almost all (free) tools for pKa or protomer 
+prediction give unreasonable values and states. A visualization of the protonated molecules is necessary 
+at minimum to enable the user to make the final call on protonation. But an overachiever could think of 
+having Claude fetch similar molecules and list their pKa values as a cross check.

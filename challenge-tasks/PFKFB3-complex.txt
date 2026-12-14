@@ -1,0 +1,6 @@
+Task: set up the structure 6HVI for MD simulation.
+
+Challenge: the structure contains multiple small molecules, only one of which is the ligand.
+Some of the other cofactors are necessary to maintain the protein's structure, some do not.
+Ideally, the user would have the option to inspect the structure and choose which cofactors
+to keep. And who knows, maybe there is a smarter way to do this.

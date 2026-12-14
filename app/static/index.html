@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Structure viewer</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/3dmol@2.5.5/build/3Dmol-min.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Structure viewer</h1>
+    <form id="load-form">
+      <label for="pdb-id">PDB ID</label>
+      <input id="pdb-id" name="pdb-id" placeholder="e.g. 1UBQ" maxlength="4" autocomplete="off" required>
+      <button type="submit">Load</button>
+    </form>
+    <p id="status">Enter a PDB ID to load a structure.</p>
+  </header>
+  <main>
+    <div id="viewer"></div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+# Personal Claude Code settings (status line, installed panel)
+.claude/settings.local.json
+.DS_Store
