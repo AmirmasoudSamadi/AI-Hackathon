@@ -9,15 +9,24 @@
 <body>
   <header>
     <h1>Structure viewer</h1>
-    <form id="load-form">
-      <label for="pdb-id">PDB ID</label>
-      <input id="pdb-id" name="pdb-id" placeholder="e.g. 1UBQ" maxlength="4" autocomplete="off" required>
-      <button type="submit">Load</button>
-    </form>
-    <p id="status">Enter a PDB ID to load a structure.</p>
+    <nav class="tabs" role="tablist">
+      <button type="button" class="tab" role="tab" id="tab-protein" aria-controls="panel-protein" aria-selected="true">Protein prep</button>
+      <button type="button" class="tab" role="tab" id="tab-ligand" aria-controls="panel-ligand" aria-selected="false">Ligand prep</button>
+    </nav>
   </header>
   <main>
-    <div id="viewer"></div>
+    <section id="panel-protein" class="panel" role="tabpanel" aria-labelledby="tab-protein">
+      <form id="load-form">
+        <label for="pdb-id">PDB ID</label>
+        <input id="pdb-id" name="pdb-id" placeholder="e.g. 1UBQ" maxlength="4" autocomplete="off" required>
+        <button type="submit">Load</button>
+      </form>
+      <p id="status">Enter a PDB ID to load a structure.</p>
+      <div id="viewer"></div>
+    </section>
+    <section id="panel-ligand" class="panel" role="tabpanel" aria-labelledby="tab-ligand" hidden>
+      <p class="empty">Ligand prep is coming soon.</p>
+    </section>
   </main>
   <script src="app.js"></script>
 </body>

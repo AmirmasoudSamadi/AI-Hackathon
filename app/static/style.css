@@ -11,7 +11,7 @@ body {
 }
 
 header {
-  padding: 16px 24px;
+  padding: 16px 24px 0;
   background: #fff;
   border-bottom: 1px solid #d8dee4;
 }
@@ -41,15 +41,34 @@ button {
 
 button:disabled { opacity: 0.6; cursor: wait; }
 
-#status { margin: 10px 0 0; color: #59636e; }
+#status { margin: 10px 0 12px; color: #59636e; }
 #status.error { color: #cf222e; }
 
+.tabs { display: flex; gap: 4px; }
+
+.tab {
+  padding: 8px 14px;
+  color: #59636e;
+  background: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+
+.tab:hover { color: #1f2328; }
+.tab[aria-selected="true"] { color: #1f2328; font-weight: 600; border-bottom-color: #1f6feb; }
+
 main { flex: 1; padding: 16px 24px 24px; min-height: 0; }
+
+.panel { height: 100%; display: flex; flex-direction: column; }
+.panel[hidden] { display: none; }
+
+.empty { margin: 0; color: #59636e; }
 
 #viewer {
   position: relative;
   width: 100%;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   background: #fff;
   border: 1px solid #d8dee4;
   border-radius: 8px;

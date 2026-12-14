@@ -39,7 +39,7 @@ async function load(pdbId) {
     if (!resp.ok) throw new Error(body.error || `HTTP ${resp.status}`);
     show(body);
     setStatus(body.title ? `${body.id}: ${body.title}` : body.id);
-    history.replaceState(null, "", `?id=${body.id}`);
+    history.replaceState(null, "", `?id=${body.id}${location.hash}`);
   } catch (err) {
     setStatus(err.message, true);
   } finally {
@@ -60,3 +60,28 @@ if (location.protocol === "file:") {
   input.value = initial.toUpperCase();
   load(input.value);
 }
+
+// Tabs: Protein prep (the viewer) and Ligand prep. The open tab is kept in the URL hash.
+const tabs = document.querySelectorAll(".tab");
+
+function showTab(name) {
+  for (const tab of tabs) {
+    const selected = tab.id === `tab-${name}`;
+    tab.setAttribute("aria-selected", String(selected));
+    document.getElementById(tab.getAttribute("aria-controls")).hidden = !selected;
+  }
+  if (name === "protein") {
+    viewer.resize(); // the canvas has no size while its panel is hidden
+    viewer.render();
+  }
+}
+
+for (const tab of tabs) {
+  tab.addEventListener("click", () => {
+    const name = tab.id.replace("tab-", "");
+    history.replaceState(null, "", `${location.search}#${name}`);
+    showTab(name);
+  });
+}
+
+showTab(location.hash === "#ligand" ? "ligand" : "protein");
