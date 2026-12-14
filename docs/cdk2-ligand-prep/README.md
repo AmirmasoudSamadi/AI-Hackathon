@@ -87,9 +87,12 @@ From the repository root:
 LIGAND_PYTHON=/path/to/cdk2-prep/bin/python QUPKAKE_PYTHON=/path/to/cdk2-qupkake/bin/python XTBPATH=/path/to/xtb python3 app/server.py
 ```
 
-Open [Ligand prep](http://localhost:8000/#ligand). Pick a ligand and its
-starting state. Dimorphite-DL takes a pH window and lists candidate structures.
-QupKake lists pKa predictions; click a row to highlight its atom on the
-starting structure. The comparison anions can be selected and viewed
-directly. MMFF94, MMFF94s and UFF relax isolated conformer geometry for the
+Open [Ligand prep](http://localhost:8000/#ligand). Paste one ligand SMILES,
+including any intended charges and stereochemistry, or load an optional
+CDK2 example. Dimorphite-DL takes a pH window and lists candidate structures.
+QupKake lists pKa predictions and uses the target pH to estimate proton gain
+or loss for each site in a two-state approximation. Changing pH updates the
+estimates without rerunning QupKake. Click a row to highlight its atom on the
+starting structure. To inspect a comparison anion, paste its SMILES from
+the state table and click **Preview input**. MMFF94, MMFF94s and UFF relax isolated conformer geometry for the
 3D view and SDF export. The SDF contains coordinates, not OpenMM parameters.

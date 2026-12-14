@@ -8,8 +8,8 @@
 }
 .ligand-fields, .ligand-ph { display: grid; gap: 12px; }
 .ligand-ph { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.ligand-fields label { display: grid; gap: 4px; font-size: .9rem; }
-.ligand-fields select, .ligand-fields input { min-width: 0; width: 100%; }
+.ligand-fields label { min-width: 0; display: grid; gap: 4px; font-size: .9rem; }
+.ligand-fields select, .ligand-fields input, .ligand-fields textarea { min-width: 0; width: 100%; }
 .ligand-fields p, .ligand-preview-header p { margin: 0; }
 .ligand-layout [hidden] { display: none; }
 .ligand-preview-header { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
@@ -33,3 +33,17 @@
 @media (max-width: 720px) {
   .ligand-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+#ligand-input {
+  padding: 8px 10px;
+  font: .9rem/1.5 ui-monospace, monospace;
+  resize: vertical;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}
+#ligand-example { font-family: ui-monospace, monospace; text-overflow: ellipsis; }
+.ligand-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ligand-smiles { display: grid; gap: 4px; margin: 0 0 12px; font-size: .85rem; }
+.ligand-smiles code { overflow-wrap: anywhere; user-select: all; }

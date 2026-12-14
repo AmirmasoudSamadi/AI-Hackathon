@@ -306,8 +306,13 @@
         <section class="stage-body ligand-controls">
           <h2>Ligand prep</h2>
           <div class="ligand-fields">
-            <label>Ligand <select id="ligand-id"></select></label>
-            <label>Starting state <select id="ligand-state"></select></label>
+            <label>Ligand SMILES
+              <textarea id="ligand-input" rows="3" maxlength="2000" spellcheck="false" autocapitalize="off"
+                placeholder="Paste a SMILES string, e.g. CC(=O)O"></textarea>
+            </label>
+            <label>Load an example
+              <select id="ligand-example"><option value="">Choose a CDK2 example (optional)</option></select>
+            </label>
             <label>Prediction method
               <select id="ligand-method">
                 <option value="dimorphite">Dimorphite-DL</option>
@@ -318,6 +323,9 @@
               <label>Minimum pH <input id="ligand-ph-min" type="number" min="0" max="14" step="0.1" value="7.4"></label>
               <label>Maximum pH <input id="ligand-ph-max" type="number" min="0" max="14" step="0.1" value="7.4"></label>
             </div>
+            <label id="ligand-target-ph-field" hidden>Target pH
+              <input id="ligand-target-ph" type="number" min="0" max="14" step="any" value="7.4" required>
+            </label>
             <label>3D geometry force field
               <select id="ligand-forcefield">
                 <option>MMFF94</option><option>MMFF94s</option><option>UFF</option>
@@ -325,7 +333,10 @@
               </select>
             </label>
             <p id="ligand-method-note" class="hint"></p>
-            <button type="button" id="ligand-run" disabled>Run prediction</button>
+            <div class="ligand-actions">
+              <button type="button" id="ligand-run" disabled>Run prediction</button>
+              <button type="button" id="ligand-preview-input" disabled>Preview input</button>
+            </div>
           </div>
           <p id="ligand-status" role="status" aria-live="polite"></p>
           <div id="ligand-results"></div>
@@ -342,6 +353,7 @@
             <img id="ligand-drawing" alt="Selected ligand structure" hidden>
             <div id="ligand-viewer" hidden aria-label="Interactive 3D ligand structure"></div>
           </div>
+          <p class="ligand-smiles"><strong>Displayed SMILES</strong><code id="ligand-smiles"></code></p>
           <p id="ligand-geometry" class="hint"></p>
           <button type="button" id="ligand-download" disabled>Download SDF</button>
           <p class="hint">The 3D view is an isolated ligand conformer. OpenMM parameters and docking poses are separate steps.</p>

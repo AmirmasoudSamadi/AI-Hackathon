@@ -56,27 +56,28 @@ def run(request):
     if not isinstance(request, dict):
         raise ValueError("Expected a JSON object.")
     action = request.get("action")
+    smiles = request.get("smiles")
+    # Existing callers can still send a catalog id. The current UI always sends SMILES.
+    if smiles is None and action == "predict" and request.get("state"):
+        smiles = next((item["smiles"] for item in catalog() if item["id"] == request["state"]), None)
+    if not isinstance(smiles, str) or not 1 <= len(smiles.strip()) <= 2000:
+        raise ValueError("Enter a SMILES string of 1 to 2000 characters.")
+    smiles = smiles.strip()
+    if any(char.isspace() for char in smiles):
+        raise ValueError("Enter one SMILES string, without a name or internal whitespace.")
     if action == "predict":
-        state = next((item for item in catalog() if item["id"] == request.get("state")), None)
-        if not state:
-            raise ValueError("Choose a ligand state.")
         method = request.get("method")
         if method not in ("dimorphite", "qupkake"):
             raise ValueError("Choose a prediction method.")
-        if not state["neutral"]:
-            raise ValueError("Run predictions from a neutral input state.")
-        payload = {"action": action, "method": method, "smiles": state["smiles"]}
+        payload = {"action": action, "method": method, "smiles": smiles}
         if method == "dimorphite":
             low, high = float(request.get("low", 7.4)), float(request.get("high", 7.4))
             if not 0 <= low <= high <= 14:
                 raise ValueError("Choose a pH interval between 0 and 14.")
             payload.update(low=low, high=high)
     elif action == "preview":
-        smiles = request.get("smiles")
         forcefield = request.get("forcefield")
         site = request.get("site")
-        if not isinstance(smiles, str) or not 1 <= len(smiles) <= 500:
-            raise ValueError("Choose a valid ligand structure.")
         if forcefield not in ("none", "MMFF94", "MMFF94s", "UFF"):
             raise ValueError("Choose a supported geometry force field.")
         if site is not None and (type(site) is not int or site < 0):
@@ -96,4 +97,7 @@ def run(request):
     if result.returncode:
         last = (result.stderr.strip() or result.stdout.strip()).splitlines()
         raise RuntimeError(last[-1] if last else "The ligand worker did not return results.")
-    return json.loads(result.stdout)
+    response = json.loads(result.stdout)
+    if "input_error" in response:
+        raise ValueError(response["input_error"])
+    return response

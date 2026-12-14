@@ -1,10 +1,12 @@
 (() => {
   const byId = id => document.getElementById(id);
   const tab = byId("tab-ligand");
-  const ligand = byId("ligand-id");
-  const state = byId("ligand-state");
+  const input = byId("ligand-input");
+  const example = byId("ligand-example");
+  const previewInput = byId("ligand-preview-input");
   const method = byId("ligand-method");
   const forcefield = byId("ligand-forcefield");
+  const targetPh = byId("ligand-target-ph");
   const run = byId("ligand-run");
   const results = byId("ligand-results");
   const drawing = byId("ligand-drawing");
@@ -12,8 +14,9 @@
   const button2d = byId("ligand-2d");
   const button3d = byId("ligand-3d");
   const download = byId("ligand-download");
-  let catalog, viewer, preview, selection, ready = false, busy = false, renderId = 0, mode = "2d";
-  const starting = () => catalog.find(item => item.id === state.value);
+  let viewer, preview, selection, examplesRequested = false, busy = false, renderId = 0, mode = "2d";
+  let siteRows = [];
+  const inputSmiles = () => input.value.trim();
 
   async function request(payload) {
     const response = await fetch("/api/ligands", payload ? {
@@ -33,12 +36,12 @@
   function controls() {
     const isDimorphite = method.value === "dimorphite";
     byId("ligand-ph").hidden = !isDimorphite;
+    byId("ligand-target-ph-field").hidden = isDimorphite;
     byId("ligand-method-note").textContent = isDimorphite
       ? "Enumerates candidate states over the selected pH interval."
-      : "Returns site-specific pKa predictions. A site can gain or lose a proton.";
-    [ligand, state, method].forEach(element => { element.disabled = busy; });
-    run.disabled = busy || !ready || !starting()?.neutral;
-    run.title = ready && !starting()?.neutral ? "Select a neutral starting state to run predictions." : "";
+      : "Uses target pH to estimate proton gain or loss at each site in isolation. The percentages are not whole-molecule populations.";
+    [input, example, method].forEach(element => { element.disabled = busy; });
+    run.disabled = previewInput.disabled = busy || !inputSmiles();
   }
 
   function view(nextMode) {
@@ -62,13 +65,21 @@
     }
   }
 
-  async function display(smiles, site = null) {
-    selection = {smiles, site};
-    const id = ++renderId;
-    preview = null;
+  function clearPreview() {
+    renderId++;
+    selection = preview = null;
     download.disabled = button3d.disabled = true;
     drawing.hidden = viewerNode.hidden = true;
+    byId("ligand-smiles").textContent = "";
     byId("ligand-charge").textContent = "";
+    byId("ligand-geometry").textContent = "";
+  }
+
+  async function display(smiles, site = null) {
+    clearPreview();
+    const id = renderId;
+    selection = {smiles, site};
+    byId("ligand-smiles").textContent = smiles;
     byId("ligand-geometry").textContent = "Preparing structure…";
     try {
       const body = await request({action: "preview", smiles, site, forcefield: forcefield.value});
@@ -85,17 +96,16 @@
     }
   }
 
-  function selectState() {
+  function clearResults() {
+    siteRows = [];
     results.replaceChildren();
-    status(starting().neutral ? "" : "Comparison structure. Choose a neutral state to run a predictor.");
-    controls();
-    display(starting().smiles);
   }
 
-  function selectLigand() {
-    state.replaceChildren(...catalog.filter(item => item.ligand === ligand.value)
-      .map(item => new Option(item.label, item.id)));
-    selectState();
+  function inputChanged() {
+    clearResults();
+    clearPreview();
+    status("");
+    controls();
   }
 
   function resultButton(label, onClick) {
@@ -111,27 +121,44 @@
     return button;
   }
 
+  function updateSiteLabels() {
+    if (!siteRows.length) return;
+    const validPh = targetPh.validity.valid;
+    const ph = targetPh.valueAsNumber;
+    siteRows.forEach(({button, site}) => {
+      const acidic = site.type === "acidic";
+      const change = acidic ? "loses H" : "gains H";
+      const delta = acidic ? site.pka - ph : ph - site.pka;
+      const percent = 100 / (1 + 10 ** delta);
+      const fraction = percent < 1 ? "<1%" : percent > 99 ? ">99%" : `≈${Math.round(percent)}%`;
+      button.textContent = `${site.element}${site.site} · ${change} · pKa ${site.pka.toFixed(2)}`
+        + (validPh ? ` · ${fraction}` : "");
+    });
+    status(validPh ? `${siteRows.length} site predictions at pH ${ph}. Select a site to highlight it.`
+      : "Enter a target pH from 0 to 14 to estimate proton gain or loss.");
+  }
+
   run.addEventListener("click", async () => {
+    if (method.value === "qupkake" && !targetPh.reportValidity()) return;
     busy = true;
     controls();
-    results.replaceChildren();
-    const selected = starting();
+    clearResults();
+    const smiles = inputSmiles();
+    display(smiles);
     status(method.value === "qupkake" ? "Running QupKake. This can take a minute." : "Running Dimorphite-DL…");
     try {
-      const body = await request({action: "predict", state: selected.id, method: method.value,
+      const body = await request({action: "predict", smiles, method: method.value,
         low: Number(byId("ligand-ph-min").value), high: Number(byId("ligand-ph-max").value)});
       if (body.variants) {
-        status(`${body.variants.length} candidate states. Select one to inspect it.`);
+        status(`${body.variants.length} candidate ${body.variants.length === 1 ? "state" : "states"}. Select one to inspect it.`);
         body.variants.forEach((candidate, index) =>
           resultButton(`Candidate ${index + 1} · charge ${candidate.charge}`, () => display(candidate.smiles)));
       } else {
-        status(body.sites.length ? `${body.sites.length} site predictions. Select a row to highlight the atom.`
-          : "QupKake returned no sites.");
-        body.sites.forEach(site => {
-          const change = site.type === "acidic" ? "loses H" : "gains H";
-          resultButton(`${site.element}${site.site} · ${change} · pKa ${site.pka.toFixed(2)}`,
-            () => display(selected.smiles, site.site));
-        });
+        siteRows = body.sites.map(site => ({
+          site, button: resultButton("", () => display(smiles, site.site))
+        }));
+        if (siteRows.length) updateSiteLabels();
+        else status("QupKake returned no sites.");
       }
       results.querySelector("button")?.click();
     } catch (error) {
@@ -143,25 +170,34 @@
   });
 
   async function load() {
-    if (ready) { if (mode === "3d") viewer?.resize(); return; }
-    if (busy) return;
-    busy = true;
+    if (mode === "3d") viewer?.resize();
+    if (examplesRequested) return;
+    examplesRequested = true;
     try {
-      catalog = await request();
-      ligand.replaceChildren(...[...new Set(catalog.map(item => item.ligand))].map(id => new Option(id, id)));
-      ready = true;
-      selectLigand();
+      const catalog = await request();
+      const baseSmiles = new Map();
+      for (const item of catalog) {
+        if (!baseSmiles.has(item.ligand)) baseSmiles.set(item.ligand, item.smiles);
+      }
+      example.append(...[...baseSmiles.values()].map(smiles => new Option(smiles, smiles)));
     } catch (error) {
-      status(error.message, true);
-    } finally {
-      busy = false;
-      controls();
+      if (!inputSmiles()) status("Examples could not be loaded. You can still enter a SMILES.", true);
     }
   }
 
-  ligand.addEventListener("change", selectLigand);
-  state.addEventListener("change", selectState);
-  method.addEventListener("change", () => { results.replaceChildren(); status(""); controls(); });
+  input.addEventListener("input", () => {
+    example.value = "";
+    inputChanged();
+  });
+  example.addEventListener("change", () => {
+    if (!example.value) return;
+    input.value = example.value;
+    inputChanged();
+    display(inputSmiles());
+  });
+  previewInput.addEventListener("click", () => display(inputSmiles()));
+  method.addEventListener("change", () => { clearResults(); status(""); controls(); });
+  targetPh.addEventListener("input", updateSiteLabels);
   forcefield.addEventListener("change", () => { if (selection) display(selection.smiles, selection.site); });
   button2d.addEventListener("click", () => view("2d"));
   button3d.addEventListener("click", () => view("3d"));
@@ -169,10 +205,11 @@
     const url = URL.createObjectURL(new Blob([preview.sdf], {type: "chemical/x-mdl-sdfile"}));
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = starting().id + "-preview.sdf";
+    anchor.download = "ligand-preview.sdf";
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
+  controls();
   tab.addEventListener("click", load);
   if (!byId("panel-ligand").hidden) load();
 })();
